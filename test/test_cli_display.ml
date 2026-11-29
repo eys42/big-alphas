@@ -182,18 +182,6 @@ let test_invalid_coordinates _ =
 let test_command_whitespace _ =
   assert_equal (Cli.Attack (3, 5)) (Cli.parse_command "  3   5  ")
 
-(** Tests for manual ship placement. *)
-
-let test_parse_direction _ =
-  assert_equal (Some Board.North) (Cli.parse_direction "n");
-  assert_equal (Some Board.East) (Cli.parse_direction "e");
-  assert_equal (Some Board.South) (Cli.parse_direction "s");
-  assert_equal (Some Board.West) (Cli.parse_direction "w")
-
-let test_parse_invalid_direction _ =
-  assert_equal None (Cli.parse_direction "x");
-  assert_equal None (Cli.parse_direction "")
-
 let test_ship_cells_east _ =
   let expected = [ (2, 3); (2, 4); (2, 5); (2, 6) ] in
   assert_equal expected (Cli.ship_cells 2 3 Board.East 4)
@@ -251,8 +239,6 @@ let cli_tests =
          "invalid command" >:: test_invalid_command;
          "invalid coordinates" >:: test_invalid_coordinates;
          "command whitespace" >:: test_command_whitespace;
-         "parse direction" >:: test_parse_direction;
-         "invalid direction" >:: test_parse_invalid_direction;
          "ship cells east" >:: test_ship_cells_east;
          "ship cells west" >:: test_ship_cells_west;
          "ship cells north" >:: test_ship_cells_north;

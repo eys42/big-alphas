@@ -6,6 +6,13 @@ type direction =
   | South
   | West
 
+val string_of_direction : direction -> string
+(** [string_of_direction dir] is the lowercase string representing [dir]. *)
+
+val direction_of_string_opt : string -> direction option
+(** [direction_of_string_opt str] case-insensitively parses [str] as
+    [Some direction] or [None] if not a valid direction. *)
+
 (** [Ship] module for creation and representation of ships in the game. *)
 module Ship : sig
   type s
@@ -14,6 +21,14 @@ module Ship : sig
   (** [create anchor ?is_golden anchor direction length] creates a new ship with
       the given anchor, orientation, and length. Optional labeled argument
       [is_golden] indicates whether the ship is golden. *)
+
+  val json_string_of_ship_list : s list -> string
+  (** [json_string_of_ship_list ships] is the JSON string representation of
+      [ships]. *)
+
+  val ship_list_of_json_string_opt : string -> s list option
+  (** [ship_list_of_json_string_opt str] parses [str] as a JSON string
+      representation of [Some ships], or [None] if invalid. *)
 end
 
 type t
