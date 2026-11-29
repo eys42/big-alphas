@@ -33,10 +33,6 @@ val read_command : unit -> command
 (** [read_command ()] reads a line of input from the player and returns the
     corresponding command. Returns [Quit] if the input stream ends. *)
 
-val parse_direction : string -> Board.direction option
-(** [parse_direction input] converts a direction string into a board direction.
-    Returns [None] if the direction is invalid. *)
-
 val ship_cells : int -> int -> Board.direction -> int -> (int * int) list
 (** [ship_cells col row direction length] returns the coordinates occupied by a
     ship with the given starting position, direction, and length. *)

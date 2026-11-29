@@ -101,16 +101,6 @@ let read_command () =
   | input -> parse_command input
   | exception End_of_file -> Quit
 
-(** [parse_direction input] converts a direction string into a board direction.
-*)
-let parse_direction input =
-  match String.lowercase_ascii input with
-  | "n" | "north" -> Some Board.North
-  | "e" | "east" -> Some Board.East
-  | "s" | "south" -> Some Board.South
-  | "w" | "west" -> Some Board.West
-  | _ -> None
-
 (** [ship_cells col row direction length] returns the coordinates occupied by a
     ship, starting at [(col, row)]. *)
 let ship_cells col row direction length =
@@ -174,7 +164,7 @@ let read_ship_placements size lengths =
                 match
                   ( int_of_string_opt col,
                     int_of_string_opt row,
-                    parse_direction direction )
+                    Board.direction_of_string_opt direction )
                 with
                 | Some x, Some y, Some d ->
                     let cells = ship_cells x y d length in
