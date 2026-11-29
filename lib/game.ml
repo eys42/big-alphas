@@ -309,19 +309,10 @@ let run (settings : Cli.settings) =
           | Some ships -> play (create ~human_ships:ships difficulty)
           | None -> print_endline "Game exited.")
       | None -> invalid_arg "Invalid computer difficulty")
-  | 2 ->
-      (* Temporary placeholder for multiplayer *)
-      let ships =
-        [
-          Board.Ship.create (0, 0) Board.East 2;
-          Board.Ship.create (2, 2) Board.South 3;
-        ]
-      in
-      let board = Board.init 5 ships 42 in
-
-      print_endline "Your board:";
-      Display.print_board board true;
-
-      print_endline "\nOpponent's board:";
-      Display.print_board board false
+  | 2 -> (
+      (* !!!temporary placeholder for handling of 2-player CLI args!!! *)
+      match Strategy.difficulty_of_string settings.difficulty with
+      | Some Easy -> Network.(run_two_player Server)
+      | Some _ -> Network.(run_two_player Client)
+      | None -> invalid_arg "Invalid computer difficulty")
   | _ -> invalid_arg "Number of players must be 1 or 2"

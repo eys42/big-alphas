@@ -8,7 +8,21 @@ type player_type =
   | Server
   | Client
 
-let run ~starts opponent_in opponent_out = failwith "not implemented"
+(* Provisional board settings: I copied these from game.ml but i think these
+   should perhaps be exposed in game.mli??? - Ethan *)
+let board_size = 10
+let ship_lengths = [ 5; 4; 3; 3; 2 ]
+
+let get_own_ship_placements () =
+  match Cli.read_ship_placements board_size ship_lengths with
+  | Some ships -> ships
+  | None -> failwith "no ship placed"
+
+(** [run ~starts opponent_in opponent_out] is a placeholder for 2-player
+    gameplay with opponent in- and out-channels. The [~start] labeled bool
+    argument indicates whether the current player will have the first turn.
+    NOTE: maybe this belongs in game.ml??? - Ethan *)
+let run ~starts opponent_in opponent_out = failwith "2-player not implemented"
 
 let server_handle_client gameplay_started client_addr (client_in, client_out) =
   if !gameplay_started then
@@ -17,7 +31,17 @@ let server_handle_client gameplay_started client_addr (client_in, client_out) =
   else (
     gameplay_started := true;
     let%lwt () = Lwt_io.write_line client_out accepted_status in
+
     let%lwt () = Lwt_io.printl "An opponent joined your game!" in
+    let%lwt () = Lwt_io.flush client_out in
+    let%lwt () = Lwt_io.flush Lwt_io.stdout in
+    let own_ships = get_own_ship_placements () in
+    let%lwt opponent_ships = Lwt_io.read_line client_in in
+    let%lwt () =
+      Lwt_io.printf "own ships: %s\n"
+        (Board.Ship.json_string_of_ship_list own_ships)
+    in
+    let%lwt () = Lwt_io.printf "opponent's ships: %s\n" opponent_ships in
     run ~starts:true client_in client_out)
 
 let server addr =
@@ -34,16 +58,21 @@ let client_handle_server (server_in, server_out) =
   match status with
   | Some status when status = accepted_status ->
       let%lwt () = Lwt_io.printl "Joined game!" in
+      let%lwt () = Lwt_io.flush Lwt_io.stdout in
+      let ships = get_own_ship_placements () in
+      let%lwt () = Lwt_io.printl "Waiting for game to start..." in
+      let%lwt () =
+        Lwt_io.write_line server_out (Board.Ship.json_string_of_ship_list ships)
+      in
+      let%lwt () = Lwt_io.flush server_out in
+      let%lwt () = Lwt_io.flush Lwt_io.stdout in
       run ~starts:false server_in server_out
   | Some status when status = rejected_status -> Lwt_io.printl status
   | _ -> Lwt.fail_with "Server closed the connection."
 
 let client addr = Lwt_io.with_connection addr client_handle_server
 
-(** [establish_two_player player] starts a server if [player = Server] and
-    connects to a server if [player = Client]. NOTE: probably need an argument
-    for the address later on. *)
-let establish_two_player player =
+let run_two_player player =
   (* NOTE: this is a placeholder address which hosts the server on user's own
      machine on port 5000. Will be modified once parsing of command-line
      arguments for host address is implemented. *)

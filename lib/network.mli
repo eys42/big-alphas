@@ -14,6 +14,10 @@ val server : Unix.sockaddr -> unit Lwt.t
 val client : Unix.sockaddr -> unit Lwt.t
 (** [client addr] connects to a server hosted at [addr]. *)
 
+val run_two_player : player_type -> unit
+(** [run_two_player player] runs the two player game as [Server] or [Client].
+    NOTE: probably need an argument for the address later on. *)
+
 (* Model for networking: One player starts 2-player mode with “host”/“server”
    CLI flag with a port at which it is discoverable. Then, a second player can
    also start 2-player mode with “guest”/“client” CLI flag with the IP:port of
