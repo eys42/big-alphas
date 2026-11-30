@@ -82,9 +82,7 @@ let test_ship_list_json_serialization _ =
     ]
   in
   assert_equal
-    "[{\"anchor_x\":2,\"anchor_y\":3,\"orientation\":\"east\",\"length\":4,\
-     \"is_golden\":false},{\"anchor_x\":7,\"anchor_y\":8,\
-     \"orientation\":\"north\",\"length\":2,\"is_golden\":true}]"
+    "[{\"anchor_x\":2,\"anchor_y\":3,\"orientation\":\"east\",\"length\":4,\"is_golden\":false},{\"anchor_x\":7,\"anchor_y\":8,\"orientation\":\"north\",\"length\":2,\"is_golden\":true}]"
     (Board.Ship.json_string_of_ship_list ships)
 
 let test_ship_list_json_round_trip _ =
@@ -94,8 +92,7 @@ let test_ship_list_json_round_trip _ =
       Board.Ship.create ~is_golden:true (7, 8) Board.North 2;
     ]
   in
-  assert_equal
-    (Some ships)
+  assert_equal (Some ships)
     (Board.Ship.json_string_of_ship_list ships
     |> Board.Ship.ship_list_of_json_string_opt)
 
@@ -111,6 +108,65 @@ let board_ship_json =
          "serializes ship lists" >:: test_ship_list_json_serialization;
          "round trips ship lists" >:: test_ship_list_json_round_trip;
          "rejects invalid JSON" >:: test_ship_list_json_invalid_input;
+       ]
+
+let sample_board () =
+  let ships =
+    [
+      Board.Ship.create (0, 0) Board.East 2;
+      Board.Ship.create ~is_golden:true (4, 4) Board.North 3;
+    ]
+  in
+  (ships, Board.init 6 ships 17)
+
+let test_board_json_serialization _ =
+  let ships, board = sample_board () in
+  let nuke_x, nuke_y =
+    find_coordinate
+      (function
+        | Board.Treasure_chest (Board.Nuke, false) -> true
+        | _ -> false)
+      board
+  in
+  let radar_x, radar_y =
+    find_coordinate
+      (function
+        | Board.Treasure_chest (Board.Radar, false) -> true
+        | _ -> false)
+      board
+  in
+  let expected =
+    Printf.sprintf
+      "{\"ships\":[{\"anchor_x\":0,\"anchor_y\":0,\"orientation\":\"east\",\"length\":2,\"is_golden\":false},{\"anchor_x\":4,\"anchor_y\":4,\"orientation\":\"north\",\"length\":3,\"is_golden\":true}],\"dim\":6,\"nuke_x\":%d,\"nuke_y\":%d,\"radar_x\":%d,\"radar_y\":%d}"
+      nuke_x nuke_y radar_x radar_y
+  in
+  assert_equal expected (Board.json_string_of_board board ships)
+
+let test_board_json_round_trip _ =
+  let ships, board = sample_board () in
+  match
+    Board.json_string_of_board board ships |> Board.board_of_json_string_opt
+  with
+  | Some decoded -> assert_boards_equal board decoded
+  | None -> assert_failure "expected serialized board to parse"
+
+let test_board_json_invalid_input _ =
+  List.iter
+    (fun json -> assert_equal None (Board.board_of_json_string_opt json))
+    [
+      "";
+      "{}";
+      "{\"ships\":[],\"dim\":5}";
+      "{\"ships\":[{\"anchor_x\":0,\"anchor_y\":0,\"orientation\":\"up\",\"length\":1,\"is_golden\":false}],\"dim\":3,\"nuke_x\":1,\"nuke_y\":1,\"radar_x\":2,\"radar_y\":2}";
+      "{\"ships\":[],\"dim\":3,\"nuke_x\":3,\"nuke_y\":0,\"radar_x\":2,\"radar_y\":2}";
+    ]
+
+let board_json =
+  "Board JSON"
+  >::: [
+         "serializes boards" >:: test_board_json_serialization;
+         "round trips boards" >:: test_board_json_round_trip;
+         "rejects invalid JSON" >:: test_board_json_invalid_input;
        ]
 
 let test_empty_small_board _ =
@@ -514,6 +570,7 @@ let suite =
   >::: [
          board_direction;
          board_ship_json;
+         board_json;
          board_init;
          board_opponent;
          board_reveal;

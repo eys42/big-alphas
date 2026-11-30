@@ -249,3 +249,54 @@ let nuke board x y =
       | Occupied (_, true) | Sunk _ | Miss | Treasure_chest (Collected, _) ->
           None
       | _ -> Some ((nx, ny), strike board nx ny))
+
+let json_string_of_board board ships =
+  (* the internal representation is just the list of ships and the locations of
+     the powerups. other cells are necessarily [Empty], so the client can easily
+     initialize the board from this information. *)
+  let dim = dim board in
+  let coords_list =
+    List.init (dim * dim) (fun index -> (index / dim, index mod dim))
+  in
+  (* [find_cell p] is the first cell in [board] that satisfies predicate [p]. *)
+  let find_cell p = List.find (fun (x, y) -> p board.(x).(y)) coords_list in
+  let nuke_x, nuke_y =
+    find_cell (fun cell -> cell = Treasure_chest (Nuke, false))
+  in
+  let radar_x, radar_y =
+    find_cell (fun cell -> cell = Treasure_chest (Radar, false))
+  in
+  Yojson.Safe.(
+    `Assoc
+      [
+        ("ships", `List (List.map Ship.yojson_of_ship ships));
+        ("dim", `Int dim);
+        ("nuke_x", `Int nuke_x);
+        ("nuke_y", `Int nuke_y);
+        ("radar_x", `Int radar_x);
+        ("radar_y", `Int radar_y);
+      ]
+    |> to_string)
+
+let board_of_json_string_opt str =
+  let open Yojson.Safe in
+  try
+    let assoc = str |> from_string |> Util.to_assoc in
+    let dim = List.assoc "dim" assoc |> Util.to_int in
+    let ships =
+      List.assoc "ships" assoc |> Util.to_list |> List.map ship_of_yojson
+    in
+    let nuke_x, nuke_y =
+      ( List.assoc "nuke_x" assoc |> Util.to_int,
+        List.assoc "nuke_y" assoc |> Util.to_int )
+    in
+    let radar_x, radar_y =
+      ( List.assoc "radar_x" assoc |> Util.to_int,
+        List.assoc "radar_y" assoc |> Util.to_int )
+    in
+    let board = Array.make_matrix dim dim Empty in
+    List.iter (place_ship board) ships;
+    board.(nuke_x).(nuke_y) <- Treasure_chest (Nuke, false);
+    board.(radar_x).(radar_y) <- Treasure_chest (Radar, false);
+    Some board
+  with _ -> None

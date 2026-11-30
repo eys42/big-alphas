@@ -98,3 +98,12 @@ val nuke : t -> int -> int -> ((int * int) * cell) list
     returned for it, in the order they were struck. It is [[]] and [board] is
     unchanged if every cell in the area has already been struck. Raises
     [Invalid_argument] if [(x, y)] itself is out of bounds. *)
+
+val json_string_of_board : t -> Ship.s list -> string
+(** [json_string_of_board board ships] is the JSON string representation of
+    [board] with [ships]. Can only be used on the initial state of a board. *)
+
+val board_of_json_string_opt : string -> t option
+(** [board_of_json_string_opt str] parses [str] as a JSON string representation
+    of [Some board], or [None] if invalid. Can only be used on the initial state
+    of a board. *)
