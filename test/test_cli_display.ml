@@ -138,7 +138,8 @@ let display_tests =
   >::: [
          "prints coordinates" >:: test_prints_coordinates;
          "own board shows unhit ship" >:: test_own_board_shows_unhit_ship;
-         "west ship displays on same row" >:: test_west_ship_displays_on_same_row;
+         "west ship displays on same row"
+         >:: test_west_ship_displays_on_same_row;
          "opponent board hides unhit ship"
          >:: test_opponent_board_hides_unhit_ship;
          "hit ship" >:: test_hit_ship;
@@ -250,4 +251,103 @@ let cli_tests =
          "adjacent placement" >:: test_adjacent_placement;
        ]
 
-let () = run_test_tt_main ("Battleship Tests" >::: [ display_tests; cli_tests ])
+(** Tests for multiplayer board visibility. *)
+
+let test_multiplayer_board_visibility _ =
+  let own_board, _ = make_board () in
+  let opponent_board, _ = make_board () in
+  let output =
+    capture_output (fun () ->
+        Display.print_multiplayer_boards own_board opponent_board)
+  in
+  let marker = "======== OPPONENT BOARD ========" in
+  let marker_pos =
+    try Str.search_forward (Str.regexp_string marker) output 0
+    with Not_found -> assert_failure "Opponent board heading missing"
+  in
+  let own_output = String.sub output 0 marker_pos in
+  let opponent_output =
+    String.sub output marker_pos (String.length output - marker_pos)
+  in
+  assert_bool "Own board should show ships" (String.contains own_output 'S');
+  assert_bool "Opponent board should hide unhit ships"
+    (not (String.contains opponent_output 'S'))
+
+let test_multiplayer_hit_visible _ =
+  let own_board, _ = make_board () in
+  let opponent_board, _ = make_board () in
+  ignore (Board.strike opponent_board 0 0);
+  let output =
+    capture_output (fun () ->
+        Display.print_multiplayer_boards own_board opponent_board)
+  in
+  assert_bool "Opponent's hit ship should be visible"
+    (String.contains output '*')
+
+(** Tests for multiplayer turn messages. *)
+
+let test_own_turn_status _ =
+  let output = capture_output (fun () -> Display.print_turn_status true) in
+  assert_bool "Should indicate player's turn"
+    (try
+       ignore (Str.search_forward (Str.regexp_string "Your turn") output 0);
+       true
+     with Not_found -> false)
+
+let test_opponent_turn_status _ =
+  let output = capture_output (fun () -> Display.print_turn_status false) in
+  assert_bool "Should indicate waiting for opponent"
+    (try
+       ignore (Str.search_forward (Str.regexp_string "Waiting") output 0);
+       true
+     with Not_found -> false)
+
+(** Tests for multiplayer CLI messages. *)
+
+let test_multiplayer_waiting _ =
+  let output = capture_output Cli.print_waiting in
+  assert_bool "Should display waiting message"
+    (try
+       ignore
+         (Str.search_forward
+            (Str.regexp_string "Waiting for opponent")
+            output 0);
+       true
+     with Not_found -> false)
+
+let test_multiplayer_help _ =
+  let output = capture_output Cli.print_multiplayer_help in
+  assert_bool "Should mention multiplayer"
+    (try
+       ignore (Str.search_forward (Str.regexp_string "MULTIPLAYER") output 0);
+       true
+     with Not_found -> false);
+  assert_bool "Should include attack instructions"
+    (try
+       ignore (Str.search_forward (Str.regexp_string "ROW COL") output 0);
+       true
+     with Not_found -> false)
+
+(** Test for the nuke command, if implemented in Cli. *)
+
+let test_nuke_command _ =
+  assert_equal (Cli.Nuke (3, 5)) (Cli.parse_command "nuke 3 5");
+  match Cli.parse_command "nuke x 5" with
+  | Cli.Invalid _ -> ()
+  | _ -> assert_failure "Expected invalid nuke coordinates"
+
+let multiplayer_tests =
+  "Multiplayer CLI and Display"
+  >::: [
+         "board visibility" >:: test_multiplayer_board_visibility;
+         "opponent hit visible" >:: test_multiplayer_hit_visible;
+         "own turn status" >:: test_own_turn_status;
+         "opponent turn status" >:: test_opponent_turn_status;
+         "waiting message" >:: test_multiplayer_waiting;
+         "multiplayer help" >:: test_multiplayer_help;
+         "nuke command" >:: test_nuke_command;
+       ]
+
+let () =
+  run_test_tt_main
+    ("Battleship Tests" >::: [ display_tests; cli_tests; multiplayer_tests ])
