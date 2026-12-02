@@ -59,9 +59,9 @@ type command =
   | Help
   | Quit
   | Invalid of string
+  | Nuke of int * int
 
-(** [parse_command input] interprets the player's input and returns the
-    corresponding command. Coordinates are entered as column then row. *)
+(** [parse_command input] interprets the player's command. *)
 let parse_command input =
   let words =
     String.lowercase_ascii (String.trim input)
@@ -69,9 +69,9 @@ let parse_command input =
     |> List.filter (fun word -> word <> "")
   in
 
-  let parse_coordinates col row =
-    match (int_of_string_opt col, int_of_string_opt row) with
-    | Some x, Some y -> Attack (x, y)
+  let parse_coordinates row col =
+    match (int_of_string_opt row, int_of_string_opt col) with
+    | Some r, Some c -> Attack (r, c)
     | _ -> Invalid "Coordinates must be integers (e.g., 3 5)."
   in
 
@@ -79,8 +79,13 @@ let parse_command input =
   | [ "q" ] | [ "quit" ] -> Quit
   | [ "h" ] | [ "help" ] | [ "?" ] -> Help
   | [ "b" ] | [ "board" ] -> Show_board
-  | [ col; row ] -> parse_coordinates col row
-  | [ "s"; col; row ] | [ "strike"; col; row ] -> parse_coordinates col row
+  | [ "nuke"; row; col ] -> (
+      match (int_of_string_opt row, int_of_string_opt col) with
+      | Some r, Some c -> Nuke (r, c)
+      | _ -> Invalid "Invalid nuke coordinates.")
+  | "nuke" :: _ -> Invalid "Use: nuke ROW COL"
+  | [ row; col ] -> parse_coordinates row col
+  | [ "s"; row; col ] | [ "strike"; row; col ] -> parse_coordinates row col
   | _ -> Invalid "Invalid command. Enter h for help."
 
 (** [print_help ()] displays the available commands during gameplay. *)
@@ -90,7 +95,18 @@ let print_help () =
   print_endline "  s ROW COL  Attack a coordinate (e.g., s 3 5)";
   print_endline "  b             Display the boards";
   print_endline "  h             Display available commands";
-  print_endline "  q             Quit the game"
+  print_endline "  q             Quit the game";
+  print_endline "  nuke ROW COL  Use a nuke power-up"
+
+(** [print_multiplayer_help ()] displays commands and instructions specific to
+    networked multiplayer. *)
+let print_multiplayer_help () =
+  print_endline "\n========== MULTIPLAYER ==========";
+  print_endline "You are playing against another human player.";
+  print_endline "Your ships are hidden from your opponent.";
+  print_endline "Players take turns attacking each other's boards.";
+  print_endline "You can only attack when it is your turn.";
+  print_help ()
 
 (** [read_command ()] reads the player's input and returns the corresponding
     command. If the input stream closes, the game quits. *)
@@ -119,6 +135,12 @@ let valid_placement occupied size cells =
       col >= 0 && col < size && row >= 0 && row < size
       && not occupied.(row).(col))
     cells
+
+(** [print_waiting ()] tells the player that the game is waiting for an action
+    from the network opponent. *)
+let print_waiting () =
+  print_endline "\nWaiting for opponent...";
+  print_endline "You cannot make a move until it is your turn."
 
 (** [read_ship_placements size lengths] prompts the player to place each ship
     manually. Invalid placements are rejected and retried. Returns [None] if the

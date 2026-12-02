@@ -128,12 +128,11 @@ let machine_strike game =
   finish_turn game Computer game.human_board;
   ((row, col), result)
 
-(** [blast game attacker target_board row col] spends one of [attacker]'s
-    nukes on the 3x3 area centered on [(row, col)] of [target_board],
-    gives [attacker] any nukes found in the area, and ends the turn.
-    Requires that [attacker] has a nuke. Raises [Invalid_argument],
-    without changing the game, if [(row, col)] is out of bounds or
-    the whole area has already been struck. *)
+(** [blast game attacker target_board row col] spends one of [attacker]'s nukes
+    on the 3x3 area centered on [(row, col)] of [target_board], gives [attacker]
+    any nukes found in the area, and ends the turn. Requires that [attacker] has
+    a nuke. Raises [Invalid_argument], without changing the game, if
+    [(row, col)] is out of bounds or the whole area has already been struck. *)
 let blast game attacker target_board row col =
   let results = Board.nuke target_board row col in
   if results = [] then invalid_arg "Nothing left to nuke in that area";
@@ -158,7 +157,8 @@ let machine_turn game =
     else None
   in
   match target with
-  | Some (row, col) -> Blast ((row, col), blast game Computer game.human_board row col)
+  | Some (row, col) ->
+      Blast ((row, col), blast game Computer game.human_board row col)
   | None ->
       let shot, result = machine_strike game in
       Shot (shot, result)
@@ -193,19 +193,17 @@ let show_boards game =
   print_endline "\nComputer's board (ships hidden until hit):";
   Display.print_board game.computer_board false
 
-(** [prompt_attack game] reads an attack in row/column order, or
-    [nuke ROW COL] to spend a nuke. Uses CLI for normal commands and help.
-    [None] means the user typed q/quit or closed standard input. *
+(** [prompt_attack game] reads an attack in row/column order, or [nuke ROW COL]
+    to spend a nuke. Uses CLI for normal commands and help. [None] means the
+    user typed q/quit or closed standard input. *
 
     NOTE (by Carissa): lowkey a lot of this falls under to cli.ml *)
 let rec prompt_attack game =
   let board = game.computer_board in
   let nukes = game.human_nukes in
   if nukes > 0 then
-    Printf.printf "\nYou have %d nuke(s); type 'nuke ROW COL' to use one."
-      nukes;
-  Printf.printf
-    "\nPick where to strike! Enter ROW COL (0-%d), or h for help: "
+    Printf.printf "\nYou have %d nuke(s); type 'nuke ROW COL' to use one." nukes;
+  Printf.printf "\nPick where to strike! Enter ROW COL (0-%d), or h for help: "
     (Board.dim board - 1);
   flush stdout;
   match read_line () with
@@ -237,6 +235,10 @@ let rec prompt_attack game =
               Some (Fire (row, col))
           | Cli.Attack _ ->
               print_endline "Invalid or previously attacked coordinate.";
+              prompt_attack game
+          | Cli.Nuke _ ->
+              (*TODO FOR CARISSA TO IMPLEMENT THE NUKE STUFFS - STEPHANIE*)
+              print_endline "Nuke command unavailable.";
               prompt_attack game
           | Cli.Show_board ->
               show_boards game;
