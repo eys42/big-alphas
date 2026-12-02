@@ -1,7 +1,7 @@
 (** Game rules and turn management for single-player Battleship.
 
-    NOTE (by carissa): Nuke power-ups are active, but radar, golden-ship special
-    rules, and multiplayer r not active yet. *)
+    NOTE (by Carissa): Nuke power-ups are active. Radar and golden-ship special 
+    rules are not active yet. *)
 
 type player =
   | Human
@@ -195,7 +195,7 @@ let show_boards game =
 
 (** [prompt_attack game] reads an attack in row/column order, or [nuke ROW COL]
     to spend a nuke. Uses CLI for normal commands and help. [None] means the
-    user typed q/quit or closed standard input. *
+    user typed q/quit or closed standard input. 
 
     NOTE (by Carissa): lowkey a lot of this falls under to cli.ml *)
 let rec prompt_attack game =
@@ -209,48 +209,31 @@ let rec prompt_attack game =
   match read_line () with
   | exception End_of_file -> None
   | input -> (
-      let input = String.trim input in
-      let words =
-        String.split_on_char ' ' (String.lowercase_ascii input)
-        |> List.filter (fun word -> word <> "")
-      in
-      match words with
-      (* NOTE (by Carissa): CLI doesn't parse nuke commands yet; tempoarily
-         handling it here. *)
-      | [ "nuke"; row; col ] -> (
-          match (int_of_string_opt row, int_of_string_opt col) with
-          | Some row, Some col when nukes > 0 -> Some (Nuke_at (row, col))
-          | _, _ when nukes = 0 ->
-              print_endline "You have no nukes.";
-              prompt_attack game
-          | _ ->
-              print_endline "Please enter two numbers after nuke.";
-              prompt_attack game)
-      | "nuke" :: _ ->
-          print_endline "Use: nuke ROW COL";
+      match Cli.parse_command input with
+      | Cli.Attack (row, col) when Strategy.strikeable board row col ->
+          Some (Fire (row, col))
+      | Cli.Attack _ ->
+          print_endline "Invalid or previously attacked coordinate.";
           prompt_attack game
-      | _ -> (
-          match Cli.parse_command input with
-          | Cli.Attack (row, col) when Strategy.strikeable board row col ->
-              Some (Fire (row, col))
-          | Cli.Attack _ ->
-              print_endline "Invalid or previously attacked coordinate.";
-              prompt_attack game
-          | Cli.Nuke _ ->
-              (*TODO FOR CARISSA TO IMPLEMENT THE NUKE STUFFS - STEPHANIE*)
-              print_endline "Nuke command unavailable.";
-              prompt_attack game
-          | Cli.Show_board ->
-              show_boards game;
-              prompt_attack game
-          | Cli.Help ->
-              Cli.print_help ();
-              if nukes > 0 then print_endline "  nuke ROW COL  Use a nuke";
-              prompt_attack game
-          | Cli.Quit -> None
-          | Cli.Invalid message ->
-              print_endline message;
-              prompt_attack game))
+      | Cli.Nuke _ when nukes = 0 ->
+          print_endline "You have no nukes.";
+          prompt_attack game
+      | Cli.Nuke (row, col)
+        when row < 0 || col < 0 || row >= Board.dim board
+             || col >= Board.dim board ->
+          print_endline "Nuke coordinates out of bounds.";
+          prompt_attack game
+      | Cli.Nuke (row, col) -> Some (Nuke_at (row, col))
+      | Cli.Show_board ->
+          show_boards game;
+          prompt_attack game
+      | Cli.Help ->
+          Cli.print_help ();
+          prompt_attack game
+      | Cli.Quit -> None
+      | Cli.Invalid message ->
+          print_endline message;
+          prompt_attack game)
 
 (** [describe_blast results] is one line per cell that a nuke struck. NOTE (by
     Carissa): move to Display.ml???*)
@@ -313,9 +296,12 @@ let run (settings : Cli.settings) =
           | None -> print_endline "Game exited.")
       | None -> invalid_arg "Invalid computer difficulty")
   | 2 -> (
-      (* !!!temporary placeholder for handling of 2-player CLI args!!! *)
-      match Strategy.difficulty_of_string settings.difficulty with
-      | Some Easy -> Network.(run_two_player Server)
-      | Some _ -> Network.(run_two_player Client)
-      | None -> invalid_arg "Invalid computer difficulty")
+    (* TODO (by Carissa): Requires Cli.settings to include multiplayer_mode
+       w/ Host and Join*)
+      match settings.multiplayer_mode with
+      | Some Cli.Host -> Network.run_two_player Network.Server
+      | Some (Cli.Join host_ip) ->
+          Unix.putenv "BATTLESHIP_HOST" host_ip;
+          Network.run_two_player Network.Client
+      | None -> invalid_arg "Two-player mode requires --host or --join IP")
   | _ -> invalid_arg "Number of players must be 1 or 2"

@@ -1,7 +1,7 @@
 (** Game rules and turn management for single-player Battleship.
 
-    NOTE (by carissa): Nuke power-ups are active, but radar, golden-ship special
-    rules, and multiplayer r not active yet. *)
+    NOTE (by Carissa): Nuke power-ups are active. Radar and golden-ship special 
+    rules are not active yet. *)
 
 type player =
   | Human
@@ -85,6 +85,13 @@ val machine_turn : t -> machine_move
     ended. *)
 
 val run : Cli.settings -> unit
-(** [run settings] starts the interactive single-player game using the given
-    settings and asks the human to place ships through the CLI. NOTE: Two-player
-    gameplay hasn't yet been implemented. *)
+(** [run settings] starts a Battleship game according to the given settings.
+
+    In single-player mode, the human plays against the computer and places
+    their ships through the CLI.
+
+    In two-player mode, the game starts a networked multiplayer session
+    as either host or client, based on [settings.multiplayer_mode].
+
+    NOTE (by Carissa): Requires Cli.settings to include multiplayer_mode
+    with Host and Join of string. *)
