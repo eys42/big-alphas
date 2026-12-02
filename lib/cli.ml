@@ -59,9 +59,9 @@ type command =
   | Help
   | Quit
   | Invalid of string
+  | Nuke of int * int
 
-(** [parse_command input] interprets the player's input and returns the
-    corresponding command. Coordinates are entered as column then row. *)
+(** [parse_command input] interprets the player's command. *)
 let parse_command input =
   let words =
     String.lowercase_ascii (String.trim input)
@@ -69,9 +69,9 @@ let parse_command input =
     |> List.filter (fun word -> word <> "")
   in
 
-  let parse_coordinates col row =
-    match (int_of_string_opt col, int_of_string_opt row) with
-    | Some x, Some y -> Attack (x, y)
+  let parse_coordinates row col =
+    match (int_of_string_opt row, int_of_string_opt col) with
+    | Some r, Some c -> Attack (r, c)
     | _ -> Invalid "Coordinates must be integers (e.g., 3 5)."
   in
 
@@ -79,56 +79,68 @@ let parse_command input =
   | [ "q" ] | [ "quit" ] -> Quit
   | [ "h" ] | [ "help" ] | [ "?" ] -> Help
   | [ "b" ] | [ "board" ] -> Show_board
-  | [ col; row ] -> parse_coordinates col row
-  | [ "s"; col; row ] | [ "strike"; col; row ] -> parse_coordinates col row
+  | [ "nuke"; row; col ] -> (
+      match (int_of_string_opt row, int_of_string_opt col) with
+      | Some r, Some c -> Nuke (r, c)
+      | _ -> Invalid "Invalid nuke coordinates.")
+  | "nuke" :: _ -> Invalid "Use: nuke ROW COL"
+  | [ row; col ] -> parse_coordinates row col
+  | [ "s"; row; col ] | [ "strike"; row; col ] -> parse_coordinates row col
   | _ -> Invalid "Invalid command. Enter h for help."
 
 (** [print_help ()] displays the available commands during gameplay. *)
 let print_help () =
   print_endline "\nBattleship Commands:";
-  print_endline "  COLUMN ROW    Attack a coordinate (e.g., 3 5)";
-  print_endline "  s COLUMN ROW  Attack a coordinate (e.g., s 3 5)";
+  print_endline "  ROW COL    Attack a coordinate (e.g., 3 5)";
+  print_endline "  s ROW COL  Attack a coordinate (e.g., s 3 5)";
   print_endline "  b             Display the boards";
   print_endline "  h             Display available commands";
-  print_endline "  q             Quit the game"
+  print_endline "  q             Quit the game";
+  print_endline "  nuke ROW COL  Use a nuke power-up"
+
+(** [print_multiplayer_help ()] displays commands and instructions specific to
+    networked multiplayer. *)
+let print_multiplayer_help () =
+  print_endline "\n========== MULTIPLAYER ==========";
+  print_endline "You are playing against another human player.";
+  print_endline "Your ships are hidden from your opponent.";
+  print_endline "Players take turns attacking each other's boards.";
+  print_endline "You can only attack when it is your turn.";
+  print_help ()
 
 (** [read_command ()] reads the player's input and returns the corresponding
     command. If the input stream closes, the game quits. *)
 let read_command () =
-  print_string "\nEnter COLUMN ROW, or h for help: ";
+  print_string "\nEnter ROW COL, or h for help: ";
   flush stdout;
   match read_line () with
   | input -> parse_command input
   | exception End_of_file -> Quit
 
-(** [parse_direction input] converts a direction string into a board direction.
-*)
-let parse_direction input =
-  match String.lowercase_ascii input with
-  | "n" | "north" -> Some Board.North
-  | "e" | "east" -> Some Board.East
-  | "s" | "south" -> Some Board.South
-  | "w" | "west" -> Some Board.West
-  | _ -> None
-
-(** [ship_cells col row direction length] returns the coordinates occupied by a
-    ship, starting at [(col, row)]. *)
-let ship_cells col row direction length =
+(** [ship_cells row col direction length] returns the coordinates occupied by a
+    ship, starting at [(row, col)]. *)
+let ship_cells row col direction length =
   List.init length (fun i ->
       match direction with
-      | Board.North -> (col, row - i)
-      | Board.East -> (col + i, row)
-      | Board.South -> (col, row + i)
-      | Board.West -> (col - i, row))
+      | Board.North -> (row - i, col)
+      | Board.East -> (row, col + i)
+      | Board.South -> (row + i, col)
+      | Board.West -> (row, col - i))
 
 (** [valid_placement occupied size cells] checks whether all ship cells are
     within the board and do not overlap previously placed ships. *)
 let valid_placement occupied size cells =
   List.for_all
-    (fun (col, row) ->
+    (fun (row, col) ->
       col >= 0 && col < size && row >= 0 && row < size
       && not occupied.(row).(col))
     cells
+
+(** [print_waiting ()] tells the player that the game is waiting for an action
+    from the network opponent. *)
+let print_waiting () =
+  print_endline "\nWaiting for opponent...";
+  print_endline "You cannot make a move until it is your turn."
 
 (** [read_ship_placements size lengths] prompts the player to place each ship
     manually. Invalid placements are rejected and retried. Returns [None] if the
@@ -138,10 +150,10 @@ let read_ship_placements size lengths =
 
   print_endline "\nManual ship placement";
   Printf.printf "Board coordinates range from 0 to %d.\n" (size - 1);
-  print_endline "Enter: COLUMN ROW DIRECTION";
+  print_endline "Enter: ROW COLUMN DIRECTION";
   print_endline "Directions: n (north), e (east), s (south), w (west)";
   print_endline
-    "Example: 3 5 e. This will place a ship starting at (3,5) facing East";
+    "Example: 3 5 e. This places a ship at row 3, column 5, facing East.";
   print_endline "Enter q to quit.";
 
   let rec place remaining placed =
@@ -170,20 +182,20 @@ let read_ship_placements size lengths =
 
             match words with
             | [ "q" ] | [ "quit" ] -> None
-            | [ col; row; direction ] -> (
+            | [ row; col; direction ] -> (
                 match
-                  ( int_of_string_opt col,
-                    int_of_string_opt row,
-                    parse_direction direction )
+                  ( int_of_string_opt row,
+                    int_of_string_opt col,
+                    Board.direction_of_string_opt direction )
                 with
-                | Some x, Some y, Some d ->
-                    let cells = ship_cells x y d length in
+                | Some row, Some col, Some d ->
+                    let cells = ship_cells row col d length in
                     if valid_placement occupied size cells then (
                       List.iter
-                        (fun (col, row) -> occupied.(row).(col) <- true)
+                        (fun (row, col) -> occupied.(row).(col) <- true)
                         cells;
 
-                      let ship = Board.Ship.create (y, x) d length in
+                      let ship = Board.Ship.create (row, col) d length in
 
                       print_endline "Ship placed successfully!";
                       place rest (ship :: placed))
@@ -194,11 +206,11 @@ let read_ship_placements size lengths =
                       place remaining placed)
                 | _ ->
                     print_endline
-                      "Invalid input. Use COLUMN ROW DIRECTION (e.g., 3 5 e).";
+                      "Invalid input. Use ROW COLUMN DIRECTION (e.g., 3 5 e).";
                     place remaining placed)
             | _ ->
                 print_endline
-                  "Invalid input. Use COLUMN ROW DIRECTION (e.g., 3 5 e).";
+                  "Invalid input. Use ROW COLUMN DIRECTION (e.g., 3 5 e).";
                 place remaining placed))
   in
 

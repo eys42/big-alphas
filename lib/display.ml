@@ -15,8 +15,8 @@ let print_board board own =
     Printf.printf "%3d " y;
     for x = 0 to size - 1 do
       let cell =
-        if own then Board.cell_at_own board x y
-        else Board.cell_at_opponent board x y
+        if own then Board.cell_at_own board y x
+        else Board.cell_at_opponent board y x
       in
       let symbol =
         match cell with
@@ -36,3 +36,18 @@ let print_board board own =
     done;
     print_newline ()
   done
+
+(** [print_multiplayer_boards own_board opponent_board] displays the player's
+    ships while hiding the opponent's unhit ships. *)
+let print_multiplayer_boards own_board opponent_board =
+  print_endline "\n========== YOUR BOARD ==========";
+  print_board own_board true;
+
+  print_endline "\n======== OPPONENT BOARD ========";
+  print_board opponent_board false
+
+(** [print_turn_status is_own_turn] displays whether the player should enter a
+    command or wait for their opponent. *)
+let print_turn_status is_own_turn =
+  if is_own_turn then print_endline "\nYour turn! Choose where to attack."
+  else print_endline "\nWaiting for your opponent's move..."

@@ -2,4 +2,5 @@
  (name big_alphas)
  (instrumentation
   (backend bisect_ppx))
- (libraries batteries))
+ (libraries batteries lwt.unix yojson)
+ (preprocess (pps lwt_ppx)))

@@ -4,6 +4,20 @@ type direction =
   | South
   | West
 
+let string_of_direction = function
+  | North -> "north"
+  | East -> "east"
+  | South -> "south"
+  | West -> "west"
+
+let direction_of_string_opt str =
+  match String.lowercase_ascii str with
+  | "north" | "n" -> Some North
+  | "east" | "e" -> Some East
+  | "south" | "s" -> Some South
+  | "west" | "w" -> Some West
+  | _ -> None
+
 (* Ship module reveals an abstract [Ship.s] type for representing ships, which
    is created by the [create] function. However, [include Ship] exposes the
    implementation in this file. *)
@@ -18,6 +32,43 @@ module Ship = struct
   let create ?(is_golden = false) anchor orientation length =
     if length < 1 then invalid_arg "Ship length must be positive";
     { anchor; orientation; length; is_golden }
+
+  let yojson_of_ship ship : Yojson.Safe.t =
+    Yojson.Safe.(
+      `Assoc
+        [
+          ("anchor_x", `Int (fst ship.anchor));
+          ("anchor_y", `Int (snd ship.anchor));
+          ("orientation", `String (string_of_direction ship.orientation));
+          ("length", `Int ship.length);
+          ("is_golden", `Bool ship.is_golden);
+        ])
+
+  let json_string_of_ship_list ships =
+    Yojson.Safe.(`List (List.map yojson_of_ship ships) |> to_string)
+
+  let ship_of_yojson obj =
+    let open Yojson.Safe.Util in
+    let assoc = to_assoc obj in
+    {
+      anchor =
+        ( List.assoc "anchor_x" assoc |> to_int,
+          List.assoc "anchor_y" assoc |> to_int );
+      orientation =
+        (match
+           direction_of_string_opt (List.assoc "orientation" assoc |> to_string)
+         with
+        | Some dir -> dir
+        | None -> failwith "unexpected ship orientation string");
+      length = List.assoc "length" assoc |> to_int;
+      is_golden = List.assoc "is_golden" assoc |> to_bool;
+    }
+
+  let ship_list_of_json_string_opt str =
+    try
+      Some
+        Yojson.Safe.(from_string str |> Util.to_list |> List.map ship_of_yojson)
+    with _ -> None
 end
 
 include Ship
@@ -198,3 +249,54 @@ let nuke board x y =
       | Occupied (_, true) | Sunk _ | Miss | Treasure_chest (Collected, _) ->
           None
       | _ -> Some ((nx, ny), strike board nx ny))
+
+let json_string_of_board board ships =
+  (* the internal representation is just the list of ships and the locations of
+     the powerups. other cells are necessarily [Empty], so the client can easily
+     initialize the board from this information. *)
+  let dim = dim board in
+  let coords_list =
+    List.init (dim * dim) (fun index -> (index / dim, index mod dim))
+  in
+  (* [find_cell p] is the first cell in [board] that satisfies predicate [p]. *)
+  let find_cell p = List.find (fun (x, y) -> p board.(x).(y)) coords_list in
+  let nuke_x, nuke_y =
+    find_cell (fun cell -> cell = Treasure_chest (Nuke, false))
+  in
+  let radar_x, radar_y =
+    find_cell (fun cell -> cell = Treasure_chest (Radar, false))
+  in
+  Yojson.Safe.(
+    `Assoc
+      [
+        ("ships", `List (List.map Ship.yojson_of_ship ships));
+        ("dim", `Int dim);
+        ("nuke_x", `Int nuke_x);
+        ("nuke_y", `Int nuke_y);
+        ("radar_x", `Int radar_x);
+        ("radar_y", `Int radar_y);
+      ]
+    |> to_string)
+
+let board_of_json_string_opt str =
+  let open Yojson.Safe in
+  try
+    let assoc = str |> from_string |> Util.to_assoc in
+    let dim = List.assoc "dim" assoc |> Util.to_int in
+    let ships =
+      List.assoc "ships" assoc |> Util.to_list |> List.map ship_of_yojson
+    in
+    let nuke_x, nuke_y =
+      ( List.assoc "nuke_x" assoc |> Util.to_int,
+        List.assoc "nuke_y" assoc |> Util.to_int )
+    in
+    let radar_x, radar_y =
+      ( List.assoc "radar_x" assoc |> Util.to_int,
+        List.assoc "radar_y" assoc |> Util.to_int )
+    in
+    let board = Array.make_matrix dim dim Empty in
+    List.iter (place_ship board) ships;
+    board.(nuke_x).(nuke_y) <- Treasure_chest (Nuke, false);
+    board.(radar_x).(radar_y) <- Treasure_chest (Radar, false);
+    Some board
+  with _ -> None
