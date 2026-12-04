@@ -1,16 +1,25 @@
 (** Command-line configuration for Battleship. *)
 
+(** Represents the multiplayer connection mode. *)
+type multiplayer_mode =
+  | Host  (** Start a multiplayer game as the server. *)
+  | Join of string
+      (** Connect to a multiplayer game using the host's IP address. *)
+
 type settings = {
   players : int;  (** The number of human players, either [1] or [2]. *)
   difficulty : string;
-      (** The machine difficulty, either ["easy"], ["medium"], or ["hard"].
-          Ignored when [players] is [2]. *)
+      (** The computer difficulty: ["easy"], ["medium"], or ["hard"]. Ignored
+          when [players] is [2]. *)
+  multiplayer_mode : multiplayer_mode option;
+      (** [None] for single-player, [Some Host] for hosting, or [Some (Join ip)]
+          for joining a network game. *)
 }
+(** Settings for single-player and multiplayer gameplay. *)
 
 val parse_args : unit -> settings
-(** [parse_args ()] reads and validates the command-line options [--players] and
-    [--difficulty]. Returns the game settings. Exits with an error if the
-    arguments are missing or invalid. *)
+(** [parse_args ()] parses and validates the command-line settings, including
+    multiplayer connection options. *)
 
 (** Represents the possible commands entered by a player during the game. *)
 type command =
