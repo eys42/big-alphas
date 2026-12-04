@@ -191,6 +191,16 @@ let hunt_cells open_cells =
   | [] -> open_cells
   | parity -> parity
 
+(** [revealed_ships board] is every cell that radar has revealed to hold a ship
+    and that has not been struck yet. *)
+let revealed_ships board =
+  List.filter
+    (fun (x, y) ->
+      match Board.cell_at_opponent board x y with
+      | Board.Revealed (Some _) -> true
+      | _ -> false)
+    (all_cells (Board.dim board))
+
 (** [choose_shot m board] is the cell [m] fires at on [board]; see the interface
     for each difficulty's rule. Raises [Invalid_argument] if nothing is
     strikeable. *)
@@ -202,13 +212,14 @@ let choose_shot m board =
   in
   if open_cells = [] then
     invalid_arg "Strategy.choose_shot: every cell has been struck";
-  match m.difficulty with
-  | Easy -> pick m.rng open_cells
-  | Medium -> (
+  match (m.difficulty, revealed_ships board) with
+  | Easy, _ -> pick m.rng open_cells
+  | (Medium | Hard), (_ :: _ as known) -> pick m.rng known
+  | Medium, [] -> (
       match follow_ups board with
       | [] -> pick m.rng open_cells
       | targets -> pick m.rng targets)
-  | Hard -> (
+  | Hard, [] -> (
       match line_targets board with
       | _ :: _ as targets -> pick m.rng targets
       | [] -> (
@@ -252,3 +263,7 @@ let choose_nuke m board =
   | Easy, _ | _, [] -> None
   | Medium, centers -> Some (pick m.rng centers)
   | Hard, centers -> Some (pick m.rng (farthest board centers))
+
+(** [choose_radar m board] is where [m] would use a radar on [board]: the same
+    area {!choose_nuke} would pick. *)
+let choose_radar m board = choose_nuke m board

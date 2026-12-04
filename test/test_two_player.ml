@@ -143,7 +143,8 @@ let test_nuke _ =
   | Two_player.Blasted results ->
       (* nine cells, or eight if the opened chest was in the area *)
       assert_bool "blast struck the area" (List.length results >= 8)
-  | Two_player.Struck _ -> assert_failure "expected a blast");
+  | Two_player.Struck _ | Two_player.Scanned _ ->
+      assert_failure "expected a blast");
   assert_equal 0 (Two_player.nukes host Two_player.Me);
   assert_equal 0 (Two_player.nukes guest Two_player.Opponent);
   assert_equal Two_player.Opponent (Two_player.turn host)

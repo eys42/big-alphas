@@ -7,11 +7,13 @@ type side =
 type action =
   | Fire of int * int
   | Nuke_at of int * int
+  | Radar_at of int * int
   | Leave
 
 type outcome =
   | Struck of Board.cell
   | Blasted of ((int * int) * Board.cell) list
+  | Scanned of ((int * int) * Board.cell) list
 
 type t = {
   mine : Board.t;
@@ -20,6 +22,8 @@ type t = {
   mutable winner : side option;
   mutable my_nukes : int;
   mutable opponent_nukes : int;
+  mutable my_radars : int;
+  mutable opponent_radars : int;
 }
 
 let create ~starts mine theirs =
@@ -30,6 +34,8 @@ let create ~starts mine theirs =
     winner = None;
     my_nukes = 0;
     opponent_nukes = 0;
+    my_radars = 0;
+    opponent_radars = 0;
   }
 
 let my_board game = game.mine
@@ -46,6 +52,17 @@ let add_nukes game side n =
   match side with
   | Me -> game.my_nukes <- game.my_nukes + n
   | Opponent -> game.opponent_nukes <- game.opponent_nukes + n
+
+let radars game = function
+  | Me -> game.my_radars
+  | Opponent -> game.opponent_radars
+
+(** [add_radars game side n] gives [side] [n] more radars, or takes away [-n].
+*)
+let add_radars game side n =
+  match side with
+  | Me -> game.my_radars <- game.my_radars + n
+  | Opponent -> game.opponent_radars <- game.opponent_radars + n
 
 let other = function
   | Me -> Opponent
@@ -80,26 +97,43 @@ let nukes_found cells =
          | _ -> false)
        cells)
 
+(** [radars_found cells] represents how many of [cells] are radar chests that
+    were just opened. *)
+let radars_found cells =
+  List.length
+    (List.filter
+       (function
+         | Board.Treasure_chest (Board.Radar, _) -> true
+         | _ -> false)
+       cells)
+
 let apply game attacker action =
   if game.winner <> None then invalid_arg "Game has already ended";
   if game.turn <> attacker then invalid_arg "It is not this player's turn";
   let board = target game attacker in
   (* Every check happens before the first change to a board or the game. *)
-  let outcome, nukes_gained =
+  let outcome, nukes_gained, radars_gained =
     match action with
     | Fire (row, col) ->
         if not (Strategy.strikeable board row col) then
           invalid_arg "Invalid or previously attacked coordinate";
         let cell = Board.strike board row col in
-        (Struck cell, nukes_found [ cell ])
+        (Struck cell, nukes_found [ cell ], radars_found [ cell ])
     | Nuke_at (row, col) ->
         if nukes game attacker < 1 then invalid_arg "No nukes available";
         let results = Board.nuke board row col in
         if results = [] then invalid_arg "Nothing left to nuke in that area";
-        (Blasted results, nukes_found (List.map snd results) - 1)
+        let cells = List.map snd results in
+        (Blasted results, nukes_found cells - 1, radars_found cells)
+    | Radar_at (row, col) ->
+        if radars game attacker < 1 then invalid_arg "No radars available";
+        let results = Board.radar board row col in
+        if results = [] then invalid_arg "Nothing left to reveal in that area";
+        (Scanned results, 0, -1)
     | Leave -> invalid_arg "Leaving the game is not an attack"
   in
   add_nukes game attacker nukes_gained;
+  add_radars game attacker radars_gained;
   if has_afloat_ship board then game.turn <- other attacker
   else game.winner <- Some attacker;
   outcome
@@ -107,6 +141,7 @@ let apply game attacker action =
 let encode = function
   | Fire (row, col) -> Printf.sprintf "ATTACK %d %d" row col
   | Nuke_at (row, col) -> Printf.sprintf "NUKE %d %d" row col
+  | Radar_at (row, col) -> Printf.sprintf "RADAR %d %d" row col
   | Leave -> "QUIT"
 
 let decode line =
@@ -123,6 +158,10 @@ let decode line =
       match (int_of_string_opt row, int_of_string_opt col) with
       | Some row, Some col -> Some (Nuke_at (row, col))
       | _ -> None)
+  | [ "RADAR"; row; col ] -> (
+      match (int_of_string_opt row, int_of_string_opt col) with
+      | Some row, Some col -> Some (Radar_at (row, col))
+      | _ -> None)
   | [ "QUIT" ] -> Some Leave
   | _ -> None
 
@@ -133,6 +172,15 @@ let describe_cell = function
   | Board.Treasure_chest (Board.Nuke, _) -> "Found a nuke chest!"
   | Board.Treasure_chest (Board.Radar, _) -> "Found a radar chest!"
   | _ -> "Attack completed."
+
+(** [describe_reveal cell] is a short message for what a radar revealed in one
+    cell. *)
+let describe_reveal = function
+  | Board.Revealed None -> "Empty."
+  | Board.Revealed (Some _) -> "Ship!"
+  | Board.Treasure_chest (Board.Nuke, _) -> "Nuke chest!"
+  | Board.Treasure_chest (Board.Radar, _) -> "Radar chest!"
+  | _ -> "Revealed."
 
 let describe who action outcome =
   match (action, outcome) with
@@ -146,6 +194,17 @@ let describe who action outcome =
         List.map
           (fun ((r, c), cell) ->
             Printf.sprintf "  (%d, %d): %s" r c (describe_cell cell))
+          results
+      in
+      String.concat "\n" (header :: lines)
+  | Radar_at (row, col), Scanned results ->
+      let header =
+        Printf.sprintf "%s scanned the area around (%d, %d):" who row col
+      in
+      let lines =
+        List.map
+          (fun ((r, c), cell) ->
+            Printf.sprintf "  (%d, %d): %s" r c (describe_reveal cell))
           results
       in
       String.concat "\n" (header :: lines)

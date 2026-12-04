@@ -13,6 +13,8 @@ type action =
   | Fire of int * int  (** Strike the given row and column. *)
   | Nuke_at of int * int
       (** Spend a nuke on the 3x3 area centered on the given row and column. *)
+  | Radar_at of int * int
+      (** Spend a radar on the 3x3 area centered on the given row and column. *)
   | Leave  (** Leave the game. Only ever sent, never applied. *)
 
 (** What an attack did. *)
@@ -20,16 +22,18 @@ type outcome =
   | Struck of Board.cell  (** The result of a single strike. *)
   | Blasted of ((int * int) * Board.cell) list
       (** The cells a nuke struck, with the result for each. *)
+  | Scanned of ((int * int) * Board.cell) list
+      (** The cells a radar revealed, with what each held. *)
 
 type t
 (** The state of one player's copy of a game: both boards, whose turn it is, the
-    winner if any, and each player's nukes. *)
+    winner if any, and each player's nukes and radars. *)
 
 val create : starts:bool -> Board.t -> Board.t -> t
 (** [create ~starts my_board opponent_board] is a new game where [my_board]
     holds this player's ships and [opponent_board] holds the opponent's, both in
     their initial state. [starts] is whether this player has the first turn, and
-    both players start with no nukes. *)
+    both players start with no nukes and no radars. *)
 
 val my_board : t -> Board.t
 (** [my_board game] is this player's own board. *)
@@ -48,16 +52,23 @@ val winner : t -> side option
 val nukes : t -> side -> int
 (** [nukes game side] is how many nukes [side] holds. *)
 
+val radars : t -> side -> int
+(** [radars game side] is how many radars [side] holds. *)
+
 val apply : t -> side -> action -> outcome
 (** [apply game attacker action] carries out [action] by [attacker]: [Me]
     strikes the opponent's board and [Opponent] strikes this player's board.
     Opening a nuke chest gives [attacker] a nuke, and a nuke attack spends one.
-    It then records a winner or passes the turn.
+    Opening a radar chest gives [attacker] a radar, and a radar scan spends one:
+    it reveals the area as {!Board.radar} does, without striking it. It then
+    records a winner or passes the turn.
 
     Raises [Invalid_argument], without changing [game], if the game has ended,
     it is not [attacker]'s turn, a strike is out of bounds or repeats an earlier
     one, [attacker] has no nuke, every cell of a nuke's area has already been
-    struck, a nuke's center is out of bounds, or [action] is [Leave]. *)
+    struck, a nuke's center is out of bounds, [attacker] has no radar, every
+    cell of a radar's area has already been struck or revealed, a radar's center
+    is out of bounds, or [action] is [Leave]. *)
 
 val encode : action -> string
 (** [encode action] is [action] as one line of text, without a newline. *)

@@ -90,6 +90,7 @@ type command =
   | Quit
   | Invalid of string
   | Nuke of int * int
+  | Radar of int * int
 
 (** [parse_command input] interprets the player's command. *)
 let parse_command input =
@@ -114,6 +115,11 @@ let parse_command input =
       | Some r, Some c -> Nuke (r, c)
       | _ -> Invalid "Invalid nuke coordinates.")
   | "nuke" :: _ -> Invalid "Use: nuke ROW COL"
+  | [ "radar"; row; col ] -> (
+      match (int_of_string_opt row, int_of_string_opt col) with
+      | Some r, Some c -> Radar (r, c)
+      | _ -> Invalid "Invalid radar coordinates.")
+  | "radar" :: _ -> Invalid "Use: radar ROW COL"
   | [ row; col ] -> parse_coordinates row col
   | [ "s"; row; col ] | [ "strike"; row; col ] -> parse_coordinates row col
   | _ -> Invalid "Invalid command. Enter h for help."
@@ -126,7 +132,8 @@ let print_help () =
   print_endline "  b             Display the boards";
   print_endline "  h             Display available commands";
   print_endline "  q             Quit the game";
-  print_endline "  nuke ROW COL  Use a nuke power-up"
+  print_endline "  nuke ROW COL  Use a nuke power-up";
+  print_endline "  radar ROW COL Use a radar power-up"
 
 (** [print_multiplayer_help ()] displays commands and instructions specific to
     networked multiplayer. *)

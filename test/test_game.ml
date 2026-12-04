@@ -321,6 +321,7 @@ let test_machine_turn_shot _ =
   match Game.machine_turn game with
   | Game.Shot _ -> assert_equal Game.Human (Game.current_player game)
   | Game.Blast _ -> assert_failure "no nuke, so the computer cannot blast"
+  | Game.Scan _ -> assert_failure "no radar, so the computer cannot scan"
 
 let test_machine_turn_wrong_turn _ =
   assert_invalid_argument (fun () -> Game.machine_turn (new_game ()))
@@ -412,13 +413,13 @@ let computer_with_nuke () =
       let game = Game.create ~seed Strategy.Medium in
       let rec find_nuke shots_left =
         if shots_left = 0 then None
-        else (
+        else
           let x, y = find_cell (Game.opponent_board game) is_empty in
           ignore (Game.human_strike game x y);
           let (mx, my), result = Game.machine_strike game in
           match result with
           | Board.Treasure_chest (Board.Nuke, _) -> Some (game, (mx, my))
-          | _ -> find_nuke (shots_left - 1))
+          | _ -> find_nuke (shots_left - 1)
       in
       match find_nuke 6 with
       | Some found -> found
@@ -451,7 +452,8 @@ let test_computer_nuke_usage _ =
       assert_bool "Computer blast must affect at least one cell" (results <> []);
       assert_bool "Computer blast must update the human's board"
         (before <> snapshot_board board)
-  | Game.Shot _ -> assert_failure "Medium should use its available nuke");
+  | Game.Shot _ | Game.Scan _ ->
+      assert_failure "Medium should use its available nuke");
 
   assert_equal 0 (Game.nukes game Game.Computer);
   assert_equal 0 (Game.nukes game Game.Human);
@@ -488,8 +490,8 @@ let test_nuke_victory _ =
   assert_invalid_argument (fun () -> Game.human_strike game 0 0);
   assert_invalid_argument (fun () -> Game.machine_turn game)
 
-(* Verify that Game does not consume the nuke or change turns when the blast 
-  is rejected. *)
+(* Verify that Game does not consume the nuke or change turns when the blast is
+   rejected. *)
 let test_nuke_used_area_preserves_state _ =
   let game = with_nuke () in
   let board = Game.opponent_board game in

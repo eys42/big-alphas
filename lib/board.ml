@@ -226,7 +226,7 @@ let reveal board x y =
   | Empty ->
       board.(x).(y) <- Revealed None;
       Revealed None
-  | Occupied (ship, _) ->
+  | Occupied (ship, false) ->
       board.(x).(y) <- Revealed (Some ship);
       Revealed (Some ship)
   | Treasure_chest (p, false) ->
@@ -249,6 +249,24 @@ let nuke board x y =
       | Occupied (_, true) | Sunk _ | Miss | Treasure_chest (Collected, _) ->
           None
       | _ -> Some ((nx, ny), strike board nx ny))
+
+(** [radar board x y] reveals each cell of the 3x3 area centered on [(x, y)]
+    that has been neither struck nor revealed, and returns the revealed cells
+    with what {!reveal} returned for each, in row-major order. *)
+let radar board x y =
+  if not (in_bounds board x y) then invalid_arg "Coordinates out of bounds";
+  List.concat_map
+    (fun dx -> List.map (fun dy -> (x + dx, y + dy)) [ -1; 0; 1 ])
+    [ -1; 0; 1 ]
+  |> List.filter (fun (nx, ny) -> in_bounds board nx ny)
+  |> List.filter_map (fun (nx, ny) ->
+      match board.(nx).(ny) with
+      | Empty | Occupied (_, false) | Treasure_chest ((Nuke | Radar), false) ->
+          Some ((nx, ny), reveal board nx ny)
+      | Occupied (_, true)
+      | Sunk _ | Miss | Revealed _ | Hidden
+      | Treasure_chest (_, true)
+      | Treasure_chest (Collected, false) -> None)
 
 let json_string_of_board board ships =
   (* the internal representation is just the list of ships and the locations of
