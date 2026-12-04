@@ -4,26 +4,41 @@
 
 open BatOptParse
 
+type multiplayer_mode =
+  | Host
+  | Join of string
+
 type settings = {
   players : int;
   difficulty : string;
+  multiplayer_mode : multiplayer_mode option;
 }
 
-(** [parse_args ()] reads and validates the command-line options [--players] and
-    [--difficulty], returning the game settings. *)
+(** [parse_args ()] reads and validates the command-line arguments, including
+    multiplayer host and join options. *)
 let parse_args () =
   let parser =
-    OptParser.make ~usage:"%prog --players NUMBER --difficulty LEVEL"
+    OptParser.make
+      ~usage:"%prog --players NUMBER [--difficulty LEVEL] [--host | --join IP]"
       ~description:"Play Battleship with power-ups and golden ships." ()
   in
+
   let players = StdOpt.str_option ~metavar:"NUMBER" () in
   let difficulty = StdOpt.str_option ~metavar:"LEVEL" () in
+  let host = StdOpt.store_true () in
+  let join = StdOpt.str_option ~metavar:"IP" () in
 
   OptParser.add parser ~long_name:"players"
     ~help:"number of human players: 1 or 2" players;
+
   OptParser.add parser ~long_name:"difficulty"
-    ~help:"machine difficulty: easy, medium, or hard; ignored with 2 players"
-    difficulty;
+    ~help:"machine difficulty: easy, medium, or hard" difficulty;
+
+  OptParser.add parser ~long_name:"host" ~help:"host a two-player network game"
+    host;
+
+  OptParser.add parser ~long_name:"join"
+    ~help:"join a two-player game using the host's IP address" join;
 
   let fail message =
     OptParser.error parser message;
@@ -31,7 +46,7 @@ let parse_args () =
   in
 
   let positional = OptParser.parse_argv parser in
-  if positional <> [] then fail "Use --players NUMBER --difficulty LEVEL";
+  if positional <> [] then fail "Unexpected positional arguments";
 
   let players_value =
     match Opt.opt players with
@@ -47,10 +62,25 @@ let parse_args () =
     | Some "medium" -> "medium"
     | Some "hard" -> "hard"
     | Some _ -> fail "--difficulty must be easy, medium, or hard"
+    | None when players_value = 2 -> "easy"
     | None -> fail "Missing --difficulty LEVEL"
   in
 
-  { players = players_value; difficulty = difficulty_value }
+  let multiplayer_mode =
+    match (Opt.get host, Opt.opt join) with
+    | true, Some _ -> fail "Cannot use --host and --join together"
+    | true, None -> Some Host
+    | false, Some ip when String.trim ip <> "" -> Some (Join ip)
+    | false, Some _ -> fail "--join requires a valid host IP"
+    | false, None -> None
+  in
+
+  (match (players_value, multiplayer_mode) with
+  | 1, Some _ -> fail "Multiplayer options require --players 2"
+  | 2, None -> fail "Two-player mode requires --host or --join IP"
+  | _ -> ());
+
+  { players = players_value; difficulty = difficulty_value; multiplayer_mode }
 
 (** Represents the possible commands entered by a player. *)
 type command =
