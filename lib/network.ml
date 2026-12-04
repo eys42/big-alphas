@@ -246,7 +246,7 @@ let run_two_player player =
   let port = 5000 in
   let p_main =
     match player with
-    | Server -> server (sockaddr_of_ip_port "0.0.0.0" port)
+    | Server -> server (sockaddr_of_ip_port "127.0.0.1" port)
     | Client ->
         let host =
           Option.value (Sys.getenv_opt "BATTLESHIP_HOST") ~default:"127.0.0.1"
