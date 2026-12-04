@@ -85,9 +85,11 @@ val strike : t -> int -> int -> cell
 val reveal : t -> int -> int -> cell
 (** [reveal board x y] reveals the cell at position [(x, y)] on the opponent's
     board. Returns [Revealed None] if it's empty, [Revealed (Some ship)] if the
-    cell contains a ship, and [Treasure_chest powerup] if the cell contains a
-    treasure chest. Requires that the cell is not already revealed. Requires
-    [0 <= x < dim board] and [0 <= y < dim board]. *)
+    cell contains a ship that has not been hit, and [Treasure_chest powerup] if
+    the cell contains a treasure chest. Raises [Invalid_argument], without
+    changing [board], if the cell has already been revealed or struck (a hit, a
+    miss, a sunk ship, or a collected chest). Requires [0 <= x < dim board] and
+    [0 <= y < dim board]. *)
 
 val nuke : t -> int -> int -> ((int * int) * cell) list
 (** [nuke board x y] blasts the 3x3 area centered on [(x, y)] on the opponent's
@@ -98,6 +100,16 @@ val nuke : t -> int -> int -> ((int * int) * cell) list
     returned for it, in the order they were struck. It is [[]] and [board] is
     unchanged if every cell in the area has already been struck. Raises
     [Invalid_argument] if [(x, y)] itself is out of bounds. *)
+
+val radar : t -> int -> int -> ((int * int) * cell) list
+(** [radar board x y] scans the 3x3 area centered on [(x, y)] on the opponent's
+    board. It is the same as calling {!reveal} on each of the nine cells in
+    row-major order, except that cells outside the board and cells that were
+    already struck or revealed are skipped, so scanning never changes a hit,
+    miss, or sunk ship. The result lists each cell that was revealed with what
+    {!reveal} returned for it, in the order they were revealed. It is [[]] and
+    [board] is unchanged if every cell in the area has already been struck or
+    revealed. Raises [Invalid_argument] if [(x, y)] itself is out of bounds. *)
 
 val json_string_of_board : t -> Ship.s list -> string
 (** [json_string_of_board board ships] is the JSON string representation of

@@ -1,5 +1,11 @@
 (tests
- (names test_board test_cli_display test_strategy test_game test_two_player)
+ (names
+  test_board
+  test_cli_display
+  test_strategy
+  test_game
+  test_two_player
+  test_radar)
  (libraries big_alphas ounit2)
  (instrumentation
   (backend bisect_ppx)))

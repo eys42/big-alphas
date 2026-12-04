@@ -73,6 +73,10 @@ let play game opponent_in opponent_out =
     if nukes > 0 then
       Printf.printf "You have %d nuke(s); type 'nuke ROW COL' to use one.\n"
         nukes;
+    let radars = Two_player.radars game Two_player.Me in
+    if radars > 0 then
+      Printf.printf "You have %d radar(s); type 'radar ROW COL' to use one.\n"
+        radars;
     flush stdout;
     prompt ()
   and prompt () =
@@ -80,6 +84,7 @@ let play game opponent_in opponent_out =
     match Cli.read_command () with
     | Cli.Attack (row, col) -> take (Two_player.Fire (row, col))
     | Cli.Nuke (row, col) -> take (Two_player.Nuke_at (row, col))
+    | Cli.Radar (row, col) -> take (Two_player.Radar_at (row, col))
     | Cli.Show_board ->
         show_boards game;
         prompt ()

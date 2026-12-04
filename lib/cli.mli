@@ -30,11 +30,13 @@ type command =
   | Invalid of string
       (** An invalid command with an explanatory error message. *)
   | Nuke of int * int  (** Use a nuke at the given row and column. *)
+  | Radar of int * int  (** Use a radar at the given row and column. *)
 
 val parse_command : string -> command
 (** [parse_command input] converts a string into a game command. Supports
-    coordinate attacks, nukes, board display, help, and quitting. Coordinates
-    are entered as row, then column. Does not modify the game state. *)
+    coordinate attacks, nukes, radars, board display, help, and quitting.
+    Coordinates are entered as row, then column. Does not modify the game state.
+*)
 
 val print_help : unit -> unit
 (** [print_help ()] displays the available commands and their usage. *)

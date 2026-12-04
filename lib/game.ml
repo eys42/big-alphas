@@ -1,6 +1,6 @@
 (** Game rules and turn management for single-player Battleship.
 
-    NOTE (by Carissa): Nuke power-ups are active. Radar and golden-ship special 
+    NOTE (by Carissa): Nuke and radar power-ups are active. Golden-ship special
     rules are not active yet. *)
 
 type player =
@@ -15,6 +15,8 @@ type t = {
   mutable winner : player option;
   mutable human_nukes : int;
   mutable computer_nukes : int;
+  mutable human_radars : int;
+  mutable computer_radars : int;
 }
 
 (* Provisional board settings. *)
@@ -55,6 +57,8 @@ let create ?seed ?human_ships difficulty =
     winner = None;
     human_nukes = 0;
     computer_nukes = 0;
+    human_radars = 0;
+    computer_radars = 0;
   }
 
 let human_board game = game.human_board
@@ -111,12 +115,33 @@ let add_nukes game player n =
   | Human -> game.human_nukes <- game.human_nukes + n
   | Computer -> game.computer_nukes <- game.computer_nukes + n
 
+let radars game = function
+  | Human -> game.human_radars
+  | Computer -> game.computer_radars
+
+(** [radars_found cells] is how many of [cells] are radar chests that were just
+    opened. *)
+let radars_found cells =
+  List.length
+    (List.filter
+       (function
+         | Board.Treasure_chest (Board.Radar, _) -> true
+         | _ -> false)
+       cells)
+
+(** [add_radars game player n] gives [player] [n] more radars. *)
+let add_radars game player n =
+  match player with
+  | Human -> game.human_radars <- game.human_radars + n
+  | Computer -> game.computer_radars <- game.computer_radars + n
+
 let human_strike game row col =
   require_turn game Human;
   if not (Strategy.strikeable game.computer_board row col) then
     invalid_arg "Invalid or previously attacked coordinate";
   let result = Board.strike game.computer_board row col in
   add_nukes game Human (nukes_found [ result ]);
+  add_radars game Human (radars_found [ result ]);
   finish_turn game Human game.computer_board;
   result
 
@@ -125,18 +150,21 @@ let machine_strike game =
   let row, col = Strategy.choose_shot game.machine game.human_board in
   let result = Board.strike game.human_board row col in
   add_nukes game Computer (nukes_found [ result ]);
+  add_radars game Computer (radars_found [ result ]);
   finish_turn game Computer game.human_board;
   ((row, col), result)
 
 (** [blast game attacker target_board row col] spends one of [attacker]'s nukes
     on the 3x3 area centered on [(row, col)] of [target_board], gives [attacker]
-    any nukes found in the area, and ends the turn. Requires that [attacker] has
-    a nuke. Raises [Invalid_argument], without changing the game, if
-    [(row, col)] is out of bounds or the whole area has already been struck. *)
+    any nukes and radars found in the area, and ends the turn. Requires that
+    [attacker] has a nuke. Raises [Invalid_argument], without changing the game,
+    if [(row, col)] is out of bounds or the whole area has already been struck.
+*)
 let blast game attacker target_board row col =
   let results = Board.nuke target_board row col in
   if results = [] then invalid_arg "Nothing left to nuke in that area";
   add_nukes game attacker (nukes_found (List.map snd results) - 1);
+  add_radars game attacker (radars_found (List.map snd results));
   finish_turn game attacker target_board;
   results
 
@@ -145,9 +173,30 @@ let human_nuke game row col =
   if game.human_nukes < 1 then invalid_arg "No nukes available";
   blast game Human game.computer_board row col
 
+(** [scan ~refuse_empty game attacker target_board row col] spends one of
+    [attacker]'s radars on the 3x3 area centered on [(row, col)] of
+    [target_board], revealing what is there, and ends the turn. Requires that
+    [attacker] has a radar and that [(row, col)] is in bounds. If the area has
+    nothing left to reveal, it raises [Invalid_argument] without changing the
+    game when [refuse_empty] is [true], and otherwise spends the radar anyway.
+*)
+let scan ~refuse_empty game attacker target_board row col =
+  let results = Board.radar target_board row col in
+  if refuse_empty && results = [] then
+    invalid_arg "Nothing left to reveal in that area";
+  add_radars game attacker (-1);
+  finish_turn game attacker target_board;
+  results
+
+let human_radar game row col =
+  require_turn game Human;
+  if game.human_radars < 1 then invalid_arg "No radars available";
+  scan ~refuse_empty:true game Human game.computer_board row col
+
 type machine_move =
   | Shot of (int * int) * Board.cell
   | Blast of (int * int) * ((int * int) * Board.cell) list
+  | Scan of (int * int) * ((int * int) * Board.cell) list
 
 let machine_turn game =
   require_turn game Computer;
@@ -159,9 +208,20 @@ let machine_turn game =
   match target with
   | Some (row, col) ->
       Blast ((row, col), blast game Computer game.human_board row col)
-  | None ->
-      let shot, result = machine_strike game in
-      Shot (shot, result)
+  | None -> (
+      let radar_target =
+        if game.computer_radars > 0 then
+          Strategy.choose_radar game.machine game.human_board
+        else None
+      in
+      match radar_target with
+      | Some (row, col) ->
+          Scan
+            ( (row, col),
+              scan ~refuse_empty:false game Computer game.human_board row col )
+      | None ->
+          let shot, result = machine_strike game in
+          Shot (shot, result))
 
 (** Convert the result of one attack to a message for the CLI.
 
@@ -171,8 +231,7 @@ let describe_attack = function
   | Board.Occupied (_, true) -> "Hit!"
   | Board.Sunk _ -> "Ship sunk!"
   | Board.Treasure_chest (Board.Nuke, _) -> "Found a nuke chest!"
-  | Board.Treasure_chest (Board.Radar, _) ->
-      "Found a radar chest (radar power-up not active yet)."
+  | Board.Treasure_chest (Board.Radar, _) -> "Found a radar chest!"
   | _ -> "Attack completed."
 
 (** What the player asked to do on their turn.
@@ -182,6 +241,7 @@ let describe_attack = function
 type action =
   | Fire of int * int
   | Nuke_at of int * int
+  | Radar_at of int * int
 
 (** Display both the human and computer boards.
 
@@ -193,9 +253,10 @@ let show_boards game =
   print_endline "\nComputer's board (ships hidden until hit):";
   Display.print_board game.computer_board false
 
-(** [prompt_attack game] reads an attack in row/column order, or [nuke ROW COL]
-    to spend a nuke. Uses CLI for normal commands and help. [None] means the
-    user typed q/quit or closed standard input. 
+(** [prompt_attack game] reads an attack in row/column order, [nuke ROW COL] to
+    spend a nuke, or [radar ROW COL] to spend a radar. Uses CLI for normal
+    commands and help. [None] means the user typed q/quit or closed standard
+    input.
 
     NOTE (by Carissa): lowkey a lot of this falls under to cli.ml *)
 let rec prompt_attack game =
@@ -203,6 +264,10 @@ let rec prompt_attack game =
   let nukes = game.human_nukes in
   if nukes > 0 then
     Printf.printf "\nYou have %d nuke(s); type 'nuke ROW COL' to use one." nukes;
+  let radars = game.human_radars in
+  if radars > 0 then
+    Printf.printf "\nYou have %d radar(s); type 'radar ROW COL' to use one."
+      radars;
   Printf.printf "\nPick where to strike! Enter ROW COL (0-%d), or h for help: "
     (Board.dim board - 1);
   flush stdout;
@@ -219,11 +284,22 @@ let rec prompt_attack game =
           print_endline "You have no nukes.";
           prompt_attack game
       | Cli.Nuke (row, col)
-        when row < 0 || col < 0 || row >= Board.dim board
+        when row < 0 || col < 0
+             || row >= Board.dim board
              || col >= Board.dim board ->
           print_endline "Nuke coordinates out of bounds.";
           prompt_attack game
       | Cli.Nuke (row, col) -> Some (Nuke_at (row, col))
+      | Cli.Radar _ when radars = 0 ->
+          print_endline "You have no radars.";
+          prompt_attack game
+      | Cli.Radar (row, col)
+        when row < 0 || col < 0
+             || row >= Board.dim board
+             || col >= Board.dim board ->
+          print_endline "Radar coordinates out of bounds.";
+          prompt_attack game
+      | Cli.Radar (row, col) -> Some (Radar_at (row, col))
       | Cli.Show_board ->
           show_boards game;
           prompt_attack game
@@ -242,6 +318,25 @@ let describe_blast results =
     (fun ((row, col), cell) ->
       Printf.printf "  (%d, %d): %s\n" row col (describe_attack cell))
     results
+
+(** [describe_reveal cell] is a short message for what a radar revealed in one
+    cell. *)
+let describe_reveal = function
+  | Board.Revealed None -> "Empty."
+  | Board.Revealed (Some _) -> "Ship!"
+  | Board.Treasure_chest (Board.Nuke, _) -> "Nuke chest!"
+  | Board.Treasure_chest (Board.Radar, _) -> "Radar chest!"
+  | _ -> "Revealed."
+
+(** [describe_scan results] is one line per cell that a radar revealed, or a
+    single line saying nothing new was revealed. *)
+let describe_scan results =
+  if results = [] then print_endline "  Nothing new was revealed."
+  else
+    List.iter
+      (fun ((row, col), cell) ->
+        Printf.printf "  (%d, %d): %s\n" row col (describe_reveal cell))
+      results
 
 (** Game loop for single-player Battleship. One loop iteration processes a turn;
     recursion stops after victory or q. *)
@@ -270,6 +365,14 @@ let rec play game =
                   Printf.printf "You nuked the area around (%d, %d):\n" row col;
                   describe_blast results
               | exception Invalid_argument msg -> print_endline msg);
+              play game
+          | Some (Radar_at (row, col)) ->
+              (match human_radar game row col with
+              | results ->
+                  Printf.printf "You scanned the area around (%d, %d):\n" row
+                    col;
+                  describe_scan results
+              | exception Invalid_argument msg -> print_endline msg);
               play game)
       | Computer -> (
           match machine_turn game with
@@ -280,6 +383,11 @@ let rec play game =
           | Blast ((row, col), results) ->
               Printf.printf "Computer nuked the area around (%d, %d):\n" row col;
               describe_blast results;
+              play game
+          | Scan ((row, col), results) ->
+              Printf.printf "Computer scanned the area around (%d, %d):\n" row
+                col;
+              describe_scan results;
               play game))
 
 let run (settings : Cli.settings) =
@@ -289,15 +397,15 @@ let run (settings : Cli.settings) =
       | Some difficulty -> (
           print_endline "Welcome to Battleship!";
           print_endline
-            "Place your ships first. Strike a nuke chest to win a nuke; radar \
-             and golden ships are not active yet.";
+            "Place your ships first. Strike a nuke or radar chest to win that \
+             power-up; golden ships are not active yet.";
           match Cli.read_ship_placements board_size ship_lengths with
           | Some ships -> play (create ~human_ships:ships difficulty)
           | None -> print_endline "Game exited.")
       | None -> invalid_arg "Invalid computer difficulty")
   | 2 -> (
-    (* TODO (by Carissa): Requires Cli.settings to include multiplayer_mode
-       w/ Host and Join*)
+      (* TODO (by Carissa): Requires Cli.settings to include multiplayer_mode w/
+         Host and Join*)
       match settings.multiplayer_mode with
       | Some Cli.Host -> Network.run_two_player Network.Server
       | Some (Cli.Join host_ip) ->
