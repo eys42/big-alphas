@@ -250,7 +250,7 @@ let client_handle_server (server_in, server_out) =
 
 let client addr = Lwt_io.with_connection addr client_handle_server
 
-let run_two_player player =
+let run_two_player ?(host_ip = "127.0.0.1") player =
   (* Treasure chests are placed from a random seed. *)
   Random.self_init ();
   Sys.set_signal Sys.sigpipe Sys.Signal_ignore;
@@ -262,12 +262,7 @@ let run_two_player player =
     try%lwt
       match player with
       | Server -> server (sockaddr_of_ip_port "127.0.0.1" port)
-      | Client ->
-          let host =
-            Option.value (Sys.getenv_opt "BATTLESHIP_HOST") ~default:"127.0.0.1"
-            (* needs fixing *)
-          in
-          client (sockaddr_of_ip_port host port)
+      | Client -> client (sockaddr_of_ip_port host_ip port)
     with
     | Unix.Unix_error _ ->
         say "\nThe connection to your opponent was lost.";

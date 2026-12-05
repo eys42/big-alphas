@@ -404,12 +404,9 @@ let run (settings : Cli.settings) =
           | None -> print_endline "Game exited.")
       | None -> invalid_arg "Invalid computer difficulty")
   | 2 -> (
-      (* TODO (by Carissa): Requires Cli.settings to include multiplayer_mode w/
-         Host and Join*)
       match settings.multiplayer_mode with
       | Some Cli.Host -> Network.run_two_player Network.Server
       | Some (Cli.Join host_ip) ->
-          Unix.putenv "BATTLESHIP_HOST" host_ip;
-          Network.run_two_player Network.Client
+          Network.run_two_player ~host_ip Network.Client
       | None -> invalid_arg "Two-player mode requires --host or --join IP")
   | _ -> invalid_arg "Number of players must be 1 or 2"
