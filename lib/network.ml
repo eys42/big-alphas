@@ -150,6 +150,7 @@ let server_handle_client gameplay_started wake_finished client_addr
     (client_in, client_out) =
   if !gameplay_started then
     let%lwt () = Lwt_io.write_line client_out rejected_status in
+    let%lwt () = Lwt_io.flush_all () in
     Lwt.return ()
   else (
     gameplay_started := true;
@@ -243,8 +244,8 @@ let client_handle_server (server_in, server_out) =
           | _ -> Lwt.fail_with "unexpected game state from the host")
       | _ -> Lwt.fail_with "Server closed the connection.")
   | Some status when status = rejected_status ->
-      let%lwt () = Lwt_io.printl status in
-      Lwt_io.flush_all ()
+      say "This game is full.";
+      Lwt.return ()
   | _ -> Lwt.fail_with "Server closed the connection."
 
 let client addr = Lwt_io.with_connection addr client_handle_server
