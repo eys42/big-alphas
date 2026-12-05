@@ -137,11 +137,11 @@ let play game opponent_in opponent_out =
            game.";
         Lwt.return_unit
   in
-  Lwt.catch loop (function
-    | Unix.Unix_error _ | End_of_file | Lwt_io.Channel_closed _ ->
-        say "\nThe connection to your opponent was lost.";
-        Lwt.return_unit
-    | exn -> Lwt.fail exn)
+  try%lwt loop () with
+  | Unix.Unix_error _ | End_of_file | Lwt_io.Channel_closed _ ->
+      say "\nThe connection to your opponent was lost.";
+      Lwt.return_unit
+  | exn -> Lwt.fail exn
 
 (** [server_handle_client gameplay_started wake_finished client_addr (client_in,
      client_out)] handles any server connections to clients. The first client to
@@ -153,48 +153,54 @@ let server_handle_client gameplay_started wake_finished client_addr
     Lwt.return ()
   else (
     gameplay_started := true;
-    Lwt.finalize
-      (fun () ->
-        let%lwt () = Lwt_io.write_line client_out accepted_status in
+    (try%lwt
+       let%lwt () = Lwt_io.write_line client_out accepted_status in
 
-        let%lwt () = Lwt_io.printl "An opponent joined your game!" in
-        let%lwt () = Lwt_io.flush_all () in
-        let own_ships = get_own_ship_placements () in
-        let%lwt () =
-          Lwt_io.printl "Waiting for your opponent to place their ships..."
-        in
-        let%lwt () = Lwt_io.flush_all () in
-        let%lwt opponent_ships_json_string = Lwt_io.read_line client_in in
-        let opponent_ships =
-          match
-            Board.Ship.ship_list_of_json_string_opt opponent_ships_json_string
-          with
-          | Some ships -> ships
-          | None -> failwith "unexpected ship placements from opponent"
-        in
-        (* The host creates both boards because placing treasure chests is
-           random and must only happen once, then sends them to the guest so
-           both players hold copies of the same game state. *)
-        let own_board = Board.init board_size own_ships (Random.bits ()) in
-        let opponent_board =
-          Board.init board_size opponent_ships (Random.bits ())
-        in
-        let%lwt () =
-          Lwt_io.write_line client_out
-            (Board.json_string_of_board own_board own_ships)
-        in
-        let%lwt () =
-          Lwt_io.write_line client_out
-            (Board.json_string_of_board opponent_board opponent_ships)
-        in
-        let%lwt () = Lwt_io.flush client_out in
-        let%lwt () = Lwt_io.flush_all () in
-        play
-          (Two_player.create ~starts:true own_board opponent_board)
-          client_in client_out)
-      (fun () ->
+       let%lwt () = Lwt_io.printl "An opponent joined your game!" in
+       let%lwt () = Lwt_io.flush_all () in
+       let own_ships = get_own_ship_placements () in
+       let%lwt () =
+         Lwt_io.printl "Waiting for your opponent to place their ships..."
+       in
+       let%lwt () = Lwt_io.flush_all () in
+       let%lwt opponent_ships_json_string = Lwt_io.read_line client_in in
+       let opponent_ships =
+         match
+           Board.Ship.ship_list_of_json_string_opt opponent_ships_json_string
+         with
+         | Some ships -> ships
+         | None -> failwith "unexpected ship placements from opponent"
+       in
+       (* The host creates both boards because placing treasure chests is random
+          and must only happen once, then sends them to the guest so both
+          players hold copies of the same game state. *)
+       let own_board = Board.init board_size own_ships (Random.bits ()) in
+       let opponent_board =
+         Board.init board_size opponent_ships (Random.bits ())
+       in
+       let%lwt () =
+         Lwt_io.write_line client_out
+           (Board.json_string_of_board own_board own_ships)
+       in
+       let%lwt () =
+         Lwt_io.write_line client_out
+           (Board.json_string_of_board opponent_board opponent_ships)
+       in
+       let%lwt () = Lwt_io.flush client_out in
+       let%lwt () = Lwt_io.flush_all () in
+       play
+         (Two_player.create ~starts:true own_board opponent_board)
+         client_in client_out
+     with
+    | Unix.Unix_error _ | End_of_file | Lwt_io.Channel_closed _ ->
+        say "\nThe connection to your opponent was lost.";
+        Lwt.return ()
+    | _ ->
+        say "\nAn unexpected error occurred.";
+        Lwt.return ())
+      [%finally
         Lwt.wakeup_later wake_finished ();
-        Lwt.return_unit))
+        Lwt.return_unit])
 
 let server addr =
   let gameplay_started = ref false in
@@ -236,7 +242,9 @@ let client_handle_server (server_in, server_out) =
                 server_in server_out
           | _ -> Lwt.fail_with "unexpected game state from the host")
       | _ -> Lwt.fail_with "Server closed the connection.")
-  | Some status when status = rejected_status -> Lwt_io.printl status
+  | Some status when status = rejected_status ->
+      let%lwt () = Lwt_io.printl status in
+      Lwt_io.flush_all ()
   | _ -> Lwt.fail_with "Server closed the connection."
 
 let client addr = Lwt_io.with_connection addr client_handle_server
@@ -250,12 +258,22 @@ let run_two_player player =
      arguments for host address is implemented. *)
   let port = 5000 in
   let p_main =
-    match player with
-    | Server -> server (sockaddr_of_ip_port "127.0.0.1" port)
-    | Client ->
-        let host =
-          Option.value (Sys.getenv_opt "BATTLESHIP_HOST") ~default:"127.0.0.1"
-        in
-        client (sockaddr_of_ip_port host port)
+    try%lwt
+      match player with
+      | Server -> server (sockaddr_of_ip_port "127.0.0.1" port)
+      | Client ->
+          let host =
+            Option.value (Sys.getenv_opt "BATTLESHIP_HOST") ~default:"127.0.0.1"
+            (* needs fixing *)
+          in
+          client (sockaddr_of_ip_port host port)
+    with
+    | Unix.Unix_error _ ->
+        say "\nThe connection to your opponent was lost.";
+        Lwt.return ()
+    | _ ->
+        say "\nAn unexpected error occurred.";
+        Lwt.return ()
   in
-  Lwt_main.run p_main
+  try Lwt_main.run p_main
+  with exn -> print_endline "\nAn unexpected error occurred."
