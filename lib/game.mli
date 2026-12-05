@@ -23,10 +23,7 @@ val create :
     Players can't choose which ship becomes golden.
 
     Treasure chests are present. Striking a nuke chest gives that player a nuke
-    (see {!nukes}), and striking a radar chest gives a radar (see {!radars}).
-
-    NOTE (by carissa) Human ships r automatically placed unless [human_ships] is
-    supplied. [run] now gets manual placements from the CLI. *)
+    (see {!nukes}), and striking a radar chest gives a radar (see {!radars}) *)
 
 val human_board : t -> Board.t
 (** [human_board game] returns the human's board*)
