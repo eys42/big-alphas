@@ -5,7 +5,8 @@
   test_strategy
   test_game
   test_two_player
-  test_radar)
+  test_radar
+  test_golden_display)
  (libraries big_alphas ounit2)
  (instrumentation
   (backend bisect_ppx)))

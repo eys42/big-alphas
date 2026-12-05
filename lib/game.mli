@@ -1,7 +1,6 @@
 (** Game rules and turn management for single-player Battleship.
 
-    NOTE (by Carissa): Nuke and radar power-ups are active. Golden-ship special
-    rules are not active yet. *)
+    Nuke, radar, and golden-ship rules are active. *)
 
 type player =
   | Human
@@ -17,6 +16,11 @@ val create :
     with the human playing first. [difficulty] determines the computer's ship
     placement and attack strategy. The default board is 10x10 with ships of
     lengths 5, 4, 3, 3, and 2. [seed] allows reproducible initialization.
+
+    Exactly one ship is randomly marked golden per player, with the same ship
+    length on both sides. The golden ship is visible on its owner's board;
+    sinking all of its segments wins immediately, even if other ships remain.
+    Players can't choose which ship becomes golden.
 
     Treasure chests are present. Striking a nuke chest gives that player a nuke
     (see {!nukes}), and striking a radar chest gives a radar (see {!radars}).
@@ -36,9 +40,9 @@ val current_player : t -> player
     stays on the winning player. *)
 
 val winner : t -> player option
-(** [winner game] is [Some Human] if the human has sunk all computer ships,
-    [Some Computer] if the computer has sunk all human ships, and [None] while
-    neither player has won. *)
+(** [winner game] is [Some Human] if the human sinks all computer ships or
+    sinks the computer's golden ship, [Some Computer] if the computer sinks all
+    human ships or sinks the human's golden ship, and [None] otherwise. *)
 
 val human_strike : t -> int -> int -> Board.cell
 (** [human_strike game row col] attacks the computer at [(row, col)] and returns
@@ -112,7 +116,4 @@ val run : Cli.settings -> unit
     ships through the CLI.
 
     In two-player mode, the game starts a networked multiplayer session as
-    either host or client, based on [settings.multiplayer_mode].
-
-    NOTE (by Carissa): Requires Cli.settings to include multiplayer_mode with
-    Host and Join of string. *)
+    either host or client, based on [settings.multiplayer_mode]. *)

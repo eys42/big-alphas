@@ -33,6 +33,8 @@ module Ship = struct
     if length < 1 then invalid_arg "Ship length must be positive";
     { anchor; orientation; length; is_golden }
 
+  let is_golden ship = ship.is_golden
+
   let yojson_of_ship ship : Yojson.Safe.t =
     Yojson.Safe.(
       `Assoc
@@ -72,6 +74,22 @@ module Ship = struct
 end
 
 include Ship
+
+(** Choose exactly one ship of the specified length. *)
+let assign_golden_ship rng golden_length ships =
+  let eligible =
+    List.mapi (fun i ship -> (i, ship.length)) ships
+    |> List.filter (fun (_, length) -> length = golden_length)
+  in
+  match eligible with
+  | [] -> invalid_arg "No ship of the chosen golden length"
+  | _ ->
+      let chosen, _ =
+        List.nth eligible (Random.State.int rng (List.length eligible))
+      in
+      List.mapi
+        (fun i ship -> { ship with is_golden = (i = chosen) })
+        ships
 
 type powerup =
   | Nuke
@@ -200,6 +218,11 @@ let process_hit board ship x y =
       ship;
     Sunk (ship, ship.is_golden))
   else Occupied (ship, true)
+
+let golden_ship_sunk board =
+  Array.exists
+    (Array.exists (function Sunk (_, true) -> true | _ -> false))
+    board
 
 let strike board x y =
   if not (in_bounds board x y) then invalid_arg "Coordinates out of bounds";

@@ -22,6 +22,9 @@ module Ship : sig
       the given anchor, orientation, and length. Optional labeled argument
       [is_golden] indicates whether the ship is golden. *)
 
+  val is_golden : s -> bool
+  (** Whether a ship is golden. *)
+
   val json_string_of_ship_list : s list -> string
   (** [json_string_of_ship_list ships] is the JSON string representation of
       [ships]. *)
@@ -30,6 +33,9 @@ module Ship : sig
   (** [ship_list_of_json_string_opt str] parses [str] as a JSON string
       representation of [Some ships], or [None] if invalid. *)
 end
+
+val assign_golden_ship : Random.State.t -> int -> Ship.s list -> Ship.s list
+(** Randomly designate one ship of the given length as golden. *)
 
 type t
 
@@ -81,6 +87,9 @@ val strike : t -> int -> int -> cell
     [Sunk ship] if the ship is sunk, and [Treasure_chest powerup] if the cell
     contains a treasure chest. Requires [0 <= x < dim board] and
     [0 <= y < dim board]. *)
+
+val golden_ship_sunk : t -> bool
+(** True only after the entire golden ship has been sunk. *)
 
 val reveal : t -> int -> int -> cell
 (** [reveal board x y] reveals the cell at position [(x, y)] on the opponent's

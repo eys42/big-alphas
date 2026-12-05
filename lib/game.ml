@@ -1,7 +1,6 @@
-(** Game rules and turn management for single-player Battleship.
+(** Game rules and turn management for single-player Battleship. 
 
-    NOTE (by Carissa): Nuke and radar power-ups are active. Golden-ship special
-    rules are not active yet. *)
+  Nuke, radar, and golden-ship rules are active.*)
 
 type player =
   | Human
@@ -31,10 +30,7 @@ let create ?seed ?human_ships difficulty =
     | Some value -> Random.State.make [| value |]
     | None -> Random.State.make_self_init ()
   in
-  (*Ship placements
 
-    NOTE (by carissa) Human ship placement is random (based on Strategy.Easy's
-    auto placement) unless ships are provided by the CLI. *)
   let human_ships =
     match human_ships with
     | Some ships -> ships
@@ -42,6 +38,15 @@ let create ?seed ?human_ships difficulty =
   in
   let computer_ships =
     Strategy.place_ships difficulty rng board_size ship_lengths
+  in
+
+  (* Both sides get a randomly selected golden ship of the same length. *)
+  let golden_length =
+    List.nth ship_lengths (Random.State.int rng (List.length ship_lengths))
+  in
+  let human_ships = Board.assign_golden_ship rng golden_length human_ships in
+  let computer_ships =
+    Board.assign_golden_ship rng golden_length computer_ships
   in
 
   (*Initialize the boards*)
@@ -88,7 +93,8 @@ let require_turn game player =
 
 (** Complete an attack: either record a winner or hand over the turn. *)
 let finish_turn game attacker target_board =
-  if not (has_afloat_ship target_board) then game.winner <- Some attacker
+  if Board.golden_ship_sunk target_board || not (has_afloat_ship target_board)
+  then game.winner <- Some attacker
   else
     game.turn <-
       (match attacker with
@@ -229,6 +235,7 @@ let machine_turn game =
 let describe_attack = function
   | Board.Miss -> "Miss!"
   | Board.Occupied (_, true) -> "Hit!"
+  | Board.Sunk (_, true) -> "Golden ship sunk!"
   | Board.Sunk _ -> "Ship sunk!"
   | Board.Treasure_chest (Board.Nuke, _) -> "Found a nuke chest!"
   | Board.Treasure_chest (Board.Radar, _) -> "Found a radar chest!"
@@ -344,10 +351,14 @@ let rec play game =
   match game.winner with
   | Some Human ->
       show_boards game;
-      print_endline "\nYou win! All computer ships have been sunk."
+      if Board.golden_ship_sunk game.computer_board then
+        print_endline "\nYou win! You sank the computer's golden ship!"
+      else print_endline "\nYou win! All computer ships have been sunk."
   | Some Computer ->
       show_boards game;
-      print_endline "\nComputer wins! All your ships have been sunk."
+      if Board.golden_ship_sunk game.human_board then
+        print_endline "\nComputer wins! Your golden ship was sunk!"
+      else print_endline "\nComputer wins! All your ships have been sunk."
   | None -> (
       match game.turn with
       | Human -> (
@@ -398,7 +409,9 @@ let run (settings : Cli.settings) =
           print_endline "Welcome to Battleship!";
           print_endline
             "Place your ships first. Strike a nuke or radar chest to win that \
-             power-up; golden ships are not active yet.";
+             power-up. Your golden ship is marked 🌟. Both golden ships \
+             have the same length. Sink the entire enemy golden ship \
+             to win!";
           match Cli.read_ship_placements board_size ship_lengths with
           | Some ships -> play (create ~human_ships:ships difficulty)
           | None -> print_endline "Game exited.")

@@ -21,10 +21,14 @@ let cell_symbol cell own =
   | Board.Empty | Board.Hidden -> (colorize blue ".", false)
   | Board.Miss -> (colorize cyan "❌", true)
   | Board.Occupied (_, true) -> (colorize red "🔥", true)
-  | Board.Occupied (_, false) ->
-      if own then (colorize green "🚢", true) else (colorize blue ".", false)
+  | Board.Occupied (ship, false) ->
+      if own && Board.Ship.is_golden ship then (colorize yellow "🌟", true)
+      else if own then (colorize green "🚢", true)
+      else (colorize blue ".", false)
   | Board.Revealed None -> (colorize cyan "🔍", true)
-  | Board.Revealed (Some _) -> (colorize yellow "🚢", true)
+  | Board.Revealed (Some ship) ->
+      if own && Board.Ship.is_golden ship then (colorize yellow "🌟", true)
+      else (colorize yellow "🚢", true)
   | Board.Sunk (_, true) -> (colorize magenta "🏆", true)
   | Board.Sunk (_, false) -> (colorize red "💀", true)
   | Board.Treasure_chest (Board.Collected, _) -> (colorize green "✅", true)

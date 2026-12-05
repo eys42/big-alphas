@@ -134,8 +134,9 @@ let apply game attacker action =
   in
   add_nukes game attacker nukes_gained;
   add_radars game attacker radars_gained;
-  if has_afloat_ship board then game.turn <- other attacker
-  else game.winner <- Some attacker;
+  if Board.golden_ship_sunk board || not (has_afloat_ship board) then
+    game.winner <- Some attacker
+  else game.turn <- other attacker;
   outcome
 
 let encode = function
@@ -168,6 +169,7 @@ let decode line =
 let describe_cell = function
   | Board.Miss -> "Miss!"
   | Board.Occupied (_, true) -> "Hit!"
+  | Board.Sunk (_, true) -> "Golden ship sunk!"
   | Board.Sunk _ -> "Ship sunk!"
   | Board.Treasure_chest (Board.Nuke, _) -> "Found a nuke chest!"
   | Board.Treasure_chest (Board.Radar, _) -> "Found a radar chest!"

@@ -56,12 +56,19 @@ let play game opponent_in opponent_out =
     say message;
     Lwt.return_unit
   in
+  say
+    "🌟 marks your golden ship. Both golden ships have the same length. Sink \
+     every segment of the opponent's golden ship to win!";
   let rec loop () =
     match Two_player.winner game with
     | Some Two_player.Me ->
-        finish "\nYou win! All of your opponent's ships have been sunk."
+        if Board.golden_ship_sunk (Two_player.opponent_board game) then
+          finish "\nYou win! You sank your opponent's golden ship!"
+        else finish "\nYou win! All of your opponent's ships have been sunk."
     | Some Two_player.Opponent ->
-        finish "\nYou lose. All of your ships have been sunk."
+        if Board.golden_ship_sunk (Two_player.my_board game) then
+          finish "\nYou lose! Your golden ship was sunk!"
+        else finish "\nYou lose. All of your ships have been sunk."
     | None -> (
         match Two_player.turn game with
         | Two_player.Me -> my_turn ()
@@ -171,6 +178,16 @@ let server_handle_client gameplay_started wake_finished client_addr
          with
          | Some ships -> ships
          | None -> failwith "unexpected ship placements from opponent"
+       in
+       (* The host chooses one common golden ship length before creating the
+          boards. Each side independently gets one golden ship of that length. *)
+       let rng = Random.State.make [| Random.bits () |] in
+       let golden_length =
+         List.nth ship_lengths (Random.State.int rng (List.length ship_lengths))
+       in
+       let own_ships = Board.assign_golden_ship rng golden_length own_ships in
+       let opponent_ships =
+         Board.assign_golden_ship rng golden_length opponent_ships
        in
        (* The host creates both boards because placing treasure chests is random
           and must only happen once, then sends them to the guest so both
