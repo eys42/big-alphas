@@ -41,26 +41,16 @@ Run `bisect-ppx-report html` to generate an HTML report of the coverage of all t
 
 Run `open _coverage/index.html` to open the HTML report in the browser (macOS only).
 
-# Quick start
+# Quick Start
 
 ## Single-Player Mode
 
-`dune exec big_alphas -- --players 1 --difficulty easy` (`easy`, `medium`, or `hard`)
+`dune exec big_alphas -- --players 1 --difficulty [easy | medium | hard]`
+
+The user must specify `easy`, `medium`, or `hard` to set the difficulty of the game.
 
 ## Two-Player Mode
 
-(SHOULD CHANGE THIS BASED ON WHAT WE DECIDE TO DO IN GAME.ML AND CLI.ML -Kanat)
+`dune exec big_alphas -- --players 1 --[host | --join IP]
 
-One player hosts the game using `--difficulty easy` and waits until the second player joins using any other difficulty.
-
-### Single computer
-
-Open two terminals:
-Terminal 1 (host): `dune exec big_alphas -- --players 2 --difficulty easy`
-Terminal 2 (joining player): `dune exec big_alphas -- --players 2 --difficulty hard`
-
-### Two computers
-
-Requires that both computers are on the same network. The host finds their own IP (Linux: `hostname -I`, Windows: `ipconfig`) and starts first with `dune exec big_alphas -- --players 2 --difficulty easy`.
-
-The joining player sets the host's IP with `BATTLESHIP_HOST=192.168.1.23 dune exec big_alphas -- --players 2 --difficulty hard`
+The hosting user must specify `--host`, and the joining player must specify `--join IP`, where `IP` is the IP address of the host.
