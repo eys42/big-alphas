@@ -10,13 +10,13 @@ OPAM version: 2.5.2
 
 # Tester information
 
-Name/NetID:
+Name/NetID: Stephanie Chen (sc2927)
 
-Operating system:
+Operating system: macOS 15.5
 
-OCaml version:
+OCaml version: 5.3.0
 
-OPAM version:
+OPAM version: 2.5.2
 
 # Installation instructions
 
